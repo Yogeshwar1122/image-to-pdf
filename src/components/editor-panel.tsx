@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { ATSScorePanel } from './ats-score-panel';
 
 interface EditorPanelProps {
     resume: AnalyzeResumeOutput;
@@ -40,6 +41,16 @@ export function EditorPanel({ resume, onResumeChange }: EditorPanelProps) {
 
     return (
         <div className="p-4 overflow-y-auto bg-gray-50 border-r">
+            <Card className="w-full mb-6">
+                <CardHeader>
+                    <CardTitle>ATS Analysis</CardTitle>
+                    <CardDescription>Your resume's score based on ATS best practices. Edit your resume to improve your score.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <ATSScorePanel resume={resume} />
+                </CardContent>
+            </Card>
+
             <Card className="w-full">
                 <CardHeader>
                     <CardTitle>Edit Your Resume</CardTitle>
