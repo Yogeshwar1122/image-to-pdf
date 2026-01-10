@@ -4,8 +4,8 @@ import { Header } from '@/components/header';
 import { Toaster } from '@/components/ui/toaster';
 
 export const metadata: Metadata = {
-  title: 'Cloud Convert',
-  description: 'Convert images to PDF with ease.',
+  title: 'ATS Resume Analyzer',
+  description: 'Analyze your resume for ATS friendliness and keyword optimization.',
 };
 
 export default function RootLayout({

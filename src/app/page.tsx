@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, type DragEvent } from 'react';
+import { useState, useRef, useEffect, type DragEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
@@ -19,12 +19,14 @@ import { cn } from '@/lib/utils';
 import { convertToPdf } from '@/ai/flows/convertToPdf';
 
 type ImageFile = File & { preview: string };
-type Status = 'idle' | 'converting' | 'success' | 'error';
+type Status = 'idle' | 'processing' | 'success' | 'error';
+type Step = 'upload' | 'edit' | 'analyze' | 'results';
 
-const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic'];
+
+const ACCEPTED_FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'];
 
 export default function Home() {
-  const [images, setImages] = useState<ImageFile[]>([]);
+  const [files, setFiles] = useState<ImageFile[]>([]);
   const [status, setStatus] = useState<Status>('idle');
   const [progress, setProgress] = useState(0);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
@@ -33,38 +35,40 @@ export default function Home() {
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+  const [currentStep, setCurrentStep] = useState<Step>('upload');
+
 
   useEffect(() => {
     return () => {
-      images.forEach((image) => URL.revokeObjectURL(image.preview));
+      files.forEach((file) => URL.revokeObjectURL(file.preview));
       if (pdfUrl) {
         URL.revokeObjectURL(pdfUrl);
       }
     };
-  }, [images, pdfUrl]);
+  }, [files, pdfUrl]);
 
-  const handleFileSelect = (files: FileList | null) => {
-    if (!files) return;
+  const handleFileSelect = (selectedFiles: FileList | null) => {
+    if (!selectedFiles) return;
 
-    const newImages = Array.from(files).filter(file => {
-      if (ACCEPTED_IMAGE_TYPES.includes(file.type)) {
+    const newFiles = Array.from(selectedFiles).filter(file => {
+      if (ACCEPTED_FILE_TYPES.includes(file.type)) {
         return true;
       }
       toast({
         variant: "destructive",
         title: "Invalid file type",
-        description: `File "${file.name}" is not a supported image type.`,
+        description: `File "${file.name}" is not a supported image or PDF type.`,
       });
       return false;
     });
 
-    const imageObjects = newImages.map((file) =>
+    const fileObjects = newFiles.map((file) =>
       Object.assign(file, {
-        preview: URL.createObjectURL(file),
+        preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : '/pdf-icon.svg',
       })
     );
 
-    setImages((prevImages) => [...prevImages, ...imageObjects]);
+    setFiles((prevFiles) => [...prevFiles, ...fileObjects]);
   };
 
   const handleDragEvents = (e: DragEvent<HTMLDivElement>) => {
@@ -86,12 +90,14 @@ export default function Home() {
     }
   };
 
-  const removeImage = (index: number) => {
-    setImages((prevImages) => {
-      const newImages = [...prevImages];
-      const removedImage = newImages.splice(index, 1);
-      URL.revokeObjectURL(removedImage[0].preview);
-      return newImages;
+  const removeFile = (index: number) => {
+    setFiles((prevFiles) => {
+      const newFiles = [...prevFiles];
+      const removedFile = newFiles.splice(index, 1);
+      if (removedFile[0].preview.startsWith('blob:')) {
+        URL.revokeObjectURL(removedFile[0].preview);
+      }
+      return newFiles;
     });
   };
   
@@ -106,8 +112,8 @@ export default function Home() {
     });
   };
 
-  const handleConvert = async () => {
-    setStatus('converting');
+  const handleProcess = async () => {
+    setStatus('processing');
     setProgress(0);
 
     const interval = setInterval(() => {
@@ -119,26 +125,37 @@ export default function Home() {
         return prev + Math.floor(Math.random() * 5 + 5);
       });
     }, 300);
-
+    
+    // Placeholder for future OCR + conversion logic
     try {
-      const imagePayload = await Promise.all(
-        images.map(async (image) => ({
-          dataUri: await fileToDataUri(image),
-          filename: image.name,
-        }))
-      );
-      
-      const result = await convertToPdf({ images: imagePayload });
-      
-      setPdfUrl(result.pdfDataUri);
+      // For now, we will just use the old conversion logic if there are images.
+      const imageFiles = files.filter(f => f.type.startsWith('image/'));
+      if(imageFiles.length > 0){
+        const imagePayload = await Promise.all(
+          imageFiles.map(async (image) => ({
+            dataUri: await fileToDataUri(image),
+            filename: image.name,
+          }))
+        );
+        const result = await convertToPdf({ images: imagePayload });
+        setPdfUrl(result.pdfDataUri);
+      } else {
+         toast({
+          title: "No images to convert",
+          description: "PDF to PDF sandwich not yet implemented.",
+        });
+      }
+     
       setStatus('success');
+      setCurrentStep('edit');
+
     } catch (error) {
       console.error(error);
       setStatus('error');
       toast({
         variant: "destructive",
-        title: "Conversion Failed",
-        description: "An unexpected error occurred during PDF conversion.",
+        title: "Processing Failed",
+        description: "An unexpected error occurred during processing.",
       });
     } finally {
         clearInterval(interval);
@@ -147,9 +164,10 @@ export default function Home() {
   };
 
   const reset = () => {
-    setImages([]);
+    setFiles([]);
     setStatus('idle');
     setProgress(0);
+    setCurrentStep('upload');
     if (pdfUrl) {
       URL.revokeObjectURL(pdfUrl);
       setPdfUrl(null);
@@ -174,11 +192,11 @@ export default function Home() {
     e.preventDefault();
     if (draggedIndex === null) return;
     
-    const reorderedImages = [...images];
-    const draggedImage = reorderedImages.splice(draggedIndex, 1)[0];
-    reorderedImages.splice(dropIndex, 0, draggedImage);
+    const reorderedFiles = [...files];
+    const draggedFile = reorderedFiles.splice(draggedIndex, 1)[0];
+    reorderedFiles.splice(dropIndex, 0, draggedFile);
     
-    setImages(reorderedImages);
+    setFiles(reorderedFiles);
     setDraggedIndex(null);
     setDragOverIndex(null);
   };
@@ -192,68 +210,34 @@ export default function Home() {
     setDragOverIndex(null);
   };
 
+  const StepIndicator = ({ step, currentStep, title }: { step: Step, currentStep: Step, title: string }) => {
+    const steps: Step[] = ['upload', 'edit', 'analyze', 'results'];
+    const stepIndex = steps.indexOf(step);
+    const currentIndex = steps.indexOf(currentStep);
+    const isCompleted = stepIndex < currentIndex;
+    const isActive = step === currentStep;
 
-  const renderContent = () => {
-    switch (status) {
-      case 'converting':
-        return (
-          <Card className="w-full max-w-2xl text-center">
-            <CardHeader>
-              <CardTitle>Converting...</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col items-center gap-4">
-              <p>Your document is being prepared. Please wait.</p>
-              <Progress value={progress} className="w-full" />
-            </CardContent>
-          </Card>
-        );
-      case 'success':
-        return (
-          <Card className="w-full max-w-2xl text-center">
-            <CardHeader>
-              <CardTitle className="flex items-center justify-center gap-2">
-                <CheckCircle className="h-6 w-6 text-accent" />
-                Conversion Successful!
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col items-center gap-4">
-              <p>Your PDF is ready for download.</p>
-              <div className="flex gap-4">
-                <Button onClick={reset} variant="outline">
-                  Start Over
-                </Button>
-                <Button asChild className="bg-accent hover:bg-accent/90">
-                  <a href={pdfUrl!} download="converted.pdf">
-                    <Download className="mr-2 h-4 w-4" />
-                    Download PDF
-                  </a>
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        );
-      case 'error':
-         return (
-          <Card className="w-full max-w-2xl text-center">
-            <CardHeader>
-              <CardTitle className="flex items-center justify-center gap-2">
-                <AlertCircle className="h-6 w-6 text-destructive" />
-                Conversion Failed
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col items-center gap-4">
-              <p>Something went wrong. Please try again.</p>
-              <Button onClick={reset}>
-                Try Again
-              </Button>
-            </CardContent>
-          </Card>
-        );
-      case 'idle':
-      default:
-        return (
-          <div className="w-full max-w-6xl space-y-8">
-            {images.length === 0 ? (
+    return (
+      <div className="flex items-center gap-4">
+        <div className={cn(
+          "flex h-8 w-8 items-center justify-center rounded-full",
+          isCompleted ? "bg-primary text-primary-foreground" :
+          isActive ? "bg-primary/20 text-primary border-2 border-primary" :
+          "bg-muted text-muted-foreground"
+        )}>
+          {isCompleted ? <CheckCircle className="h-5 w-5" /> : stepIndex + 1}
+        </div>
+        <span className={cn(
+          "font-medium",
+          isActive ? "text-primary" : isCompleted ? "text-foreground" : "text-muted-foreground"
+        )}>{title}</span>
+      </div>
+    );
+  };
+
+  const renderUploadStep = () => (
+     <div className="w-full max-w-6xl space-y-8">
+            {files.length === 0 ? (
               <div
                 className={cn(
                   'relative w-full rounded-lg border-2 border-dashed border-muted-foreground/50 p-12 text-center hover:border-primary transition-colors cursor-pointer',
@@ -266,14 +250,14 @@ export default function Home() {
                 onClick={() => fileInputRef.current?.click()}
               >
                 <UploadCloud className="mx-auto h-12 w-12 text-muted-foreground" />
-                <p className="mt-4 font-semibold text-lg">Drag & drop images here</p>
+                <p className="mt-4 font-semibold text-lg">Drag & drop your resume here</p>
                 <p className="text-muted-foreground">or click to browse</p>
-                <p className="text-xs text-muted-foreground mt-2">Supports: JPG, JPEG, PNG, WEBP, HEIC</p>
+                <p className="text-xs text-muted-foreground mt-2">Supports: PDF, JPG, PNG, WEBP, HEIC</p>
                 <input
                   ref={fileInputRef}
                   type="file"
                   multiple
-                  accept={ACCEPTED_IMAGE_TYPES.join(',')}
+                  accept={ACCEPTED_FILE_TYPES.join(',')}
                   className="hidden"
                   onChange={(e) => handleFileSelect(e.target.files)}
                 />
@@ -281,9 +265,9 @@ export default function Home() {
             ) : (
               <div className="space-y-4">
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4" onDragLeave={onDragLeave}>
-                  {images.map((image, index) => (
+                  {files.map((file, index) => (
                     <div
-                      key={image.name + index}
+                      key={file.name + index}
                       draggable
                       onDragStart={(e) => onDragStart(e, index)}
                       onDragEnd={onDragEnd}
@@ -296,10 +280,13 @@ export default function Home() {
                       )}
                     >
                       <Image
-                        src={image.preview}
-                        alt={image.name}
+                        src={file.preview}
+                        alt={file.name}
                         fill
-                        className="object-cover"
+                        className={cn(
+                          "object-cover",
+                           file.type === 'application/pdf' && "object-contain p-4"
+                        )}
                       />
                        <div className="absolute inset-0 bg-black/20 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
                          <GripVertical className="h-8 w-8 text-white cursor-move" />
@@ -308,12 +295,12 @@ export default function Home() {
                         variant="destructive"
                         size="icon"
                         className="absolute top-2 right-2 h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity"
-                        onClick={() => removeImage(index)}
+                        onClick={() => removeFile(index)}
                       >
                         <X className="h-4 w-4" />
                       </Button>
                       <div className="absolute bottom-0 left-0 right-0 bg-black/50 p-2 text-white text-xs truncate">
-                        {image.name}
+                        {file.name}
                       </div>
                     </div>
                   ))}
@@ -326,14 +313,59 @@ export default function Home() {
                   </button>
                 </div>
                 <div className="flex justify-center pt-4">
-                  <Button size="lg" onClick={handleConvert} disabled={status === 'converting'}>
-                    {status === 'converting' ? 'Converting...' : `Convert ${images.length} Image${images.length > 1 ? 's' : ''} to PDF`}
+                  <Button size="lg" onClick={handleProcess} disabled={status === 'processing'}>
+                    {status === 'processing' ? 'Processing...' : `Process ${files.length} File${files.length > 1 ? 's' : ''}`}
                   </Button>
                 </div>
               </div>
             )}
           </div>
+  );
+
+  const renderContent = () => {
+    if (status === 'processing') {
+      return (
+        <Card className="w-full max-w-2xl text-center">
+          <CardHeader>
+            <CardTitle>Processing...</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col items-center gap-4">
+            <p>Your document is being prepared. Please wait.</p>
+            <Progress value={progress} className="w-full" />
+          </CardContent>
+        </Card>
+      );
+    }
+     if (status === 'error') {
+         return (
+          <Card className="w-full max-w-2xl text-center">
+            <CardHeader>
+              <CardTitle className="flex items-center justify-center gap-2">
+                <AlertCircle className="h-6 w-6 text-destructive" />
+                Processing Failed
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col items-center gap-4">
+              <p>Something went wrong. Please try again.</p>
+              <Button onClick={reset}>
+                Try Again
+              </Button>
+            </CardContent>
+          </Card>
         );
+      }
+    
+    switch (currentStep) {
+      case 'upload':
+        return renderUploadStep();
+      case 'edit':
+        return <Card className="w-full max-w-4xl p-6"><CardTitle>Step 2: Edit Resume (Not Implemented)</CardTitle></Card>;
+      case 'analyze':
+        return <Card className="w-full max-w-4xl p-6"><CardTitle>Step 3: Analyze with Job Description (Not Implemented)</CardTitle></Card>;
+      case 'results':
+        return <Card className="w-full max-w-4xl p-6"><CardTitle>Step 4: View Results (Not Implemented)</CardTitle></Card>;
+      default:
+        return renderUploadStep();
     }
   };
 
@@ -341,12 +373,24 @@ export default function Home() {
     <div className="container mx-auto py-8 px-4">
       <div className="text-center mb-12">
         <h1 className="text-4xl font-bold tracking-tighter sm:text-5xl">
-          Image to PDF Converter
+          ATS Resume Analyzer
         </h1>
         <p className="mt-4 max-w-2xl mx-auto text-muted-foreground md:text-xl">
-          Easily convert your images into a single, high-quality PDF. Drag, drop, reorder, and convert.
+          Upload your resume to get an ATS-friendly analysis and keyword optimization suggestions.
         </p>
       </div>
+
+       <div className="flex justify-center mb-12">
+          <div className="flex items-center space-x-8 p-4 rounded-lg bg-card border">
+            <StepIndicator step="upload" currentStep={currentStep} title="Upload Resume" />
+            <div className="h-px w-12 bg-border"></div>
+            <StepIndicator step="edit" currentStep={currentStep} title="Review & Edit" />
+            <div className="h-px w-12 bg-border"></div>
+            <StepIndicator step="analyze" currentStep={currentStep} title="Analyze" />
+             <div className="h-px w-12 bg-border"></div>
+            <StepIndicator step="results" currentStep={currentStep} title="Results" />
+          </div>
+       </div>
 
       <div className="flex justify-center items-start">
         {renderContent()}
