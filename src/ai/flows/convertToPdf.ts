@@ -30,31 +30,51 @@ const convertToPdfFlow = ai.defineFlow(
     outputSchema: ConvertToPdfOutputSchema,
   },
   async ({ images }) => {
-    const doc = new jsPDF();
+    const doc = new jsPDF({
+      orientation: 'p',
+      unit: 'px',
+      format: 'a4',
+      hotfixes: ['px_scaling'],
+    });
 
     images.forEach((image, index) => {
         if (index > 0) {
             doc.addPage();
         }
-        const img = new Image();
-        img.src = image.dataUri;
-        const imgProps = doc.getImageProperties(image.dataUri);
+
         const pdfWidth = doc.internal.pageSize.getWidth();
         const pdfHeight = doc.internal.pageSize.getHeight();
+
+        // jsPDF requires width/height for images. We can get it from the data URI, but it's simpler to just render it.
+        // For server-side rendering, we don't have a DOM Image object.
+        // We'll approximate or assume a size, but for best results, the client should provide it.
+        // For this app, we'll fit the image to the page.
+        
+        // This is a simplified way to get image properties without a full image parsing library
+        const imageMime = image.dataUri.substring(
+          image.dataUri.indexOf(':') + 1,
+          image.dataUri.indexOf(';')
+        );
+        
+        // Let jsPDF determine dimensions by fitting to page
+        const imgProps = doc.getImageProperties(image.dataUri);
         const widthRatio = pdfWidth / imgProps.width;
         const heightRatio = pdfHeight / imgProps.height;
         const ratio = Math.min(widthRatio, heightRatio);
+
         const imgWidth = imgProps.width * ratio;
         const imgHeight = imgProps.height * ratio;
+
         const x = (pdfWidth - imgWidth) / 2;
         const y = (pdfHeight - imgHeight) / 2;
-        doc.addImage(image.dataUri, imgProps.fileType, x, y, imgWidth, imgHeight);
+
+        doc.addImage(image.dataUri, imageMime.split('/')[1].toUpperCase(), x, y, imgWidth, imgHeight);
     });
     
-    const pdfDataUri = doc.output('datauristring');
+    const pdfBase64 = doc.output('datauristring', { filename: 'converted.pdf' });
     
     return {
-      pdfDataUri,
+      pdfDataUri: pdfBase64,
     };
   }
 );
