@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback, type DragEvent } from 'react';
+import { useState, useRef, useEffect, type DragEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import { cn } from '@/lib/utils';
+import { convertToPdf } from '@/ai/flows/convertToPdf';
 
 type ImageFile = File & { preview: string };
 type Status = 'idle' | 'converting' | 'success' | 'error';
@@ -29,14 +30,18 @@ export default function Home() {
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
   useEffect(() => {
     return () => {
       images.forEach((image) => URL.revokeObjectURL(image.preview));
+      if (pdfUrl) {
+        URL.revokeObjectURL(pdfUrl);
+      }
     };
-  }, [images]);
+  }, [images, pdfUrl]);
 
   const handleFileSelect = (files: FileList | null) => {
     if (!files) return;
@@ -89,31 +94,66 @@ export default function Home() {
       return newImages;
     });
   };
+  
+  const fileToDataUri = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        resolve(reader.result as string);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  };
 
-  const handleConvert = () => {
+  const handleConvert = async () => {
     setStatus('converting');
     setProgress(0);
 
     const interval = setInterval(() => {
       setProgress((prev) => {
         if (prev >= 95) {
+          clearInterval(interval);
           return prev;
         }
-        return prev + 5;
+        return prev + Math.floor(Math.random() * 5 + 5);
       });
-    }, 200);
+    }, 300);
 
-    setTimeout(() => {
-      clearInterval(interval);
-      setProgress(100);
+    try {
+      const imagePayload = await Promise.all(
+        images.map(async (image) => ({
+          dataUri: await fileToDataUri(image),
+          filename: image.name,
+        }))
+      );
+      
+      const result = await convertToPdf({ images: imagePayload });
+      
+      setPdfUrl(result.pdfDataUri);
       setStatus('success');
-    }, 4000);
+    } catch (error) {
+      console.error(error);
+      setStatus('error');
+      toast({
+        variant: "destructive",
+        title: "Conversion Failed",
+        description: "An unexpected error occurred during PDF conversion.",
+      });
+    } finally {
+        clearInterval(interval);
+        setProgress(100);
+    }
   };
 
   const reset = () => {
     setImages([]);
     setStatus('idle');
     setProgress(0);
+    if (pdfUrl) {
+      URL.revokeObjectURL(pdfUrl);
+      setPdfUrl(null);
+    }
   };
   
   const onDragStart = (e: DragEvent<HTMLDivElement>, index: number) => {
@@ -183,7 +223,7 @@ export default function Home() {
                   Start Over
                 </Button>
                 <Button asChild className="bg-accent hover:bg-accent/90">
-                  <a href="#" download="converted.pdf">
+                  <a href={pdfUrl!} download="converted.pdf">
                     <Download className="mr-2 h-4 w-4" />
                     Download PDF
                   </a>
@@ -286,8 +326,8 @@ export default function Home() {
                   </button>
                 </div>
                 <div className="flex justify-center pt-4">
-                  <Button size="lg" onClick={handleConvert}>
-                    Convert {images.length} Image{images.length > 1 && 's'} to PDF
+                  <Button size="lg" onClick={handleConvert} disabled={status === 'converting'}>
+                    {status === 'converting' ? 'Converting...' : `Convert ${images.length} Image${images.length > 1 ? 's' : ''} to PDF`}
                   </Button>
                 </div>
               </div>
