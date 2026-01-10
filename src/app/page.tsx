@@ -20,6 +20,9 @@ import Image from 'next/image';
 import { cn } from '@/lib/utils';
 import { extractText } from '@/ai/flows/extractText';
 import { analyzeResume, type AnalyzeResumeOutput } from '@/ai/flows/analyzeResumeFlow';
+import { EditorPanel } from '@/components/editor-panel';
+import { PreviewPanel } from '@/components/preview-panel';
+
 
 type ImageFile = File & { preview: string };
 type Status = 'idle' | 'processing' | 'success' | 'error';
@@ -169,7 +172,7 @@ export default function Home() {
         const result = await analyzeResume({ resumeText: extractedText });
         setAnalysisResult(result);
         setAnalysisStatus('success');
-        setCurrentStep('analyze');
+        setCurrentStep('results'); // Changed from 'analyze' to 'results'
     } catch(error) {
         console.error(error);
         setAnalysisStatus('error');
@@ -258,7 +261,7 @@ export default function Home() {
 
 
   const StepIndicator = ({ step, currentStep, title }: { step: Step, currentStep: Step, title: string }) => {
-    const steps: Step[] = ['upload', 'edit', 'analyze', 'results'];
+    const steps: Step[] = ['upload', 'edit', 'results'];
     const stepIndex = steps.indexOf(step);
     const currentIndex = steps.indexOf(currentStep);
     const isCompleted = stepIndex < currentIndex;
@@ -387,131 +390,21 @@ export default function Home() {
             <Button variant="outline" onClick={() => setCurrentStep('upload')}>Back</Button>
             <Button onClick={handleAnalyze} disabled={analysisStatus === 'processing'}>
                 {analysisStatus === 'processing' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Parse & Continue
+                Analyze Resume
             </Button>
         </div>
       </CardContent>
     </Card>
   );
 
-  const renderAnalyzeStep = () => {
-    if (!analysisResult) return (
-        <Card className="w-full max-w-4xl p-6">
-            <CardTitle>Error</CardTitle>
-            <CardContent><p>No analysis data found. Please go back and try again.</p></CardContent>
-        </Card>
-    );
-
-    return (
-        <Card className="w-full max-w-4xl">
-            <CardHeader>
-                <CardTitle>Step 3: Fine-Tune Your Resume</CardTitle>
-                <CardDescription>The AI has parsed your resume into sections. Review and edit the fields below to ensure accuracy.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-8">
-                <div className="space-y-4">
-                    <Label htmlFor="summary" className="text-lg font-semibold">Summary</Label>
-                    <Textarea 
-                        id="summary"
-                        value={analysisResult.summary}
-                        onChange={(e) => handleAnalysisChange('summary', e.target.value)}
-                        className="min-h-[120px]"
-                    />
-                </div>
-
-                <div className="space-y-6">
-                    <h3 className="text-lg font-semibold">Experience</h3>
-                    {analysisResult.experience.map((exp, index) => (
-                        <div key={index} className="space-y-4 rounded-md border p-4">
-                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div className="space-y-2">
-                                    <Label htmlFor={`exp-title-${index}`}>Job Title</Label>
-                                    <Input id={`exp-title-${index}`} value={exp.jobTitle} onChange={e => handleAnalysisChange(`experience[${index}].jobTitle`, e.target.value)} />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label htmlFor={`exp-company-${index}`}>Company</Label>
-                                    <Input id={`exp-company-${index}`} value={exp.company} onChange={e => handleAnalysisChange(`experience[${index}].company`, e.target.value)} />
-                                </div>
-                                 <div className="space-y-2">
-                                    <Label htmlFor={`exp-location-${index}`}>Location</Label>
-                                    <Input id={`exp-location-${index}`} value={exp.location} onChange={e => handleAnalysisChange(`experience[${index}].location`, e.target.value)} />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label>Dates</Label>
-                                    <div className="flex gap-2">
-                                         <Input value={exp.startDate} onChange={e => handleAnalysisChange(`experience[${index}].startDate`, e.target.value)} />
-                                         <Input value={exp.endDate} onChange={e => handleAnalysisChange(`experience[${index}].endDate`, e.target.value)} />
-                                    </div>
-                                </div>
-                            </div>
-                            <div className="space-y-2">
-                                <Label>Responsibilities</Label>
-                                <Textarea value={exp.responsibilities.join('\n')} onChange={e => handleAnalysisChange(`experience[${index}].responsibilities`, e.target.value.split('\n'))} className="min-h-[100px]" />
-                            </div>
-                        </div>
-                    ))}
-                </div>
-
-                <div className="space-y-6">
-                    <h3 className="text-lg font-semibold">Education</h3>
-                    {analysisResult.education.map((edu, index) => (
-                         <div key={index} className="grid grid-cols-1 md:grid-cols-2 gap-4 rounded-md border p-4">
-                            <div className="space-y-2">
-                                <Label htmlFor={`edu-degree-${index}`}>Degree</Label>
-                                <Input id={`edu-degree-${index}`} value={edu.degree} onChange={e => handleAnalysisChange(`education[${index}].degree`, e.target.value)} />
-                            </div>
-                             <div className="space-y-2">
-                                <Label htmlFor={`edu-school-${index}`}>School</Label>
-                                <Input id={`edu-school-${index}`} value={edu.school} onChange={e => handleAnalysisChange(`education[${index}].school`, e.target.value)} />
-                            </div>
-                             <div className="space-y-2">
-                                <Label htmlFor={`edu-grad-date-${index}`}>Graduation Date</Label>
-                                <Input id={`edu-grad-date-${index}`} value={edu.graduationDate} onChange={e => handleAnalysisChange(`education[${index}].graduationDate`, e.target.value)} />
-                            </div>
-                             <div className="space-y-2">
-                                <Label htmlFor={`edu-location-${index}`}>Location</Label>
-                                <Input id={`edu-location-${index}`} value={edu.location} onChange={e => handleAnalysisChange(`education[${index}].location`, e.target.value)} />
-                            </div>
-                        </div>
-                    ))}
-                </div>
-                 <div className="space-y-4">
-                    <Label htmlFor="skills" className="text-lg font-semibold">Skills</Label>
-                    <Textarea 
-                        id="skills"
-                        value={analysisResult.skills.join(', ')}
-                        onChange={(e) => handleAnalysisChange('skills', e.target.value.split(',').map(s => s.trim()))}
-                        placeholder="Comma-separated skills..."
-                    />
-                </div>
-
-
-                <div className="flex justify-end gap-2 pt-4">
-                    <Button variant="outline" onClick={() => setCurrentStep('edit')}>Back</Button>
-                    <Button onClick={() => setCurrentStep('results')}>See My Score</Button>
-                </div>
-            </CardContent>
-        </Card>
-    );
-  };
-  
   const renderResultsStep = () => {
     if (!analysisResult) return null;
-    
+
     return (
-       <Card className="w-full max-w-4xl p-6">
-            <CardHeader>
-                <CardTitle>Step 4: View Results (Not Implemented)</CardTitle>
-                 <CardDescription>Initial ATS Score: {analysisResult.atsScore}/100. Feedback: {analysisResult.feedback}</CardDescription>
-            </CardHeader>
-           <CardContent>
-                <p>The final keyword matching and detailed scoring UI will be implemented next.</p>
-                 <div className="flex justify-end gap-2 pt-4">
-                    <Button variant="outline" onClick={() => setCurrentStep('analyze')}>Back</Button>
-                    <Button onClick={reset}>Start Over</Button>
-                </div>
-           </CardContent>
-       </Card>
+        <div className="grid grid-cols-1 md:grid-cols-2 h-full w-full max-w-full">
+            <EditorPanel resume={analysisResult} onResumeChange={setAnalysisResult} />
+            <PreviewPanel resume={analysisResult} />
+        </div>
     );
   };
 
@@ -530,7 +423,7 @@ export default function Home() {
         </Card>
       );
     }
-     if (status === 'error') {
+     if (status === 'error' || analysisStatus === 'error') {
          return (
           <Card className="w-full max-w-2xl text-center">
             <CardHeader>
@@ -554,8 +447,6 @@ export default function Home() {
         return renderUploadStep();
       case 'edit':
         return renderEditStep();
-      case 'analyze':
-        return renderAnalyzeStep();
       case 'results':
         return renderResultsStep();
       default:
@@ -563,32 +454,41 @@ export default function Home() {
     }
   };
 
+  const MainWrapper = ({ children }: { children: React.ReactNode}) => {
+    if (currentStep === 'results') {
+        return (
+            <div className="flex-1 flex flex-col w-full">{children}</div>
+        )
+    }
+    return (
+        <div className="container mx-auto py-8 px-4">
+            <div className="text-center mb-12">
+                <h1 className="text-4xl font-bold tracking-tighter sm:text-5xl">
+                ATS Resume Analyzer
+                </h1>
+                <p className="mt-4 max-w-2xl mx-auto text-muted-foreground md:text-xl">
+                Upload your resume to get an ATS-friendly analysis and keyword optimization suggestions.
+                </p>
+            </div>
+            <div className="flex justify-center mb-12">
+                <div className="flex items-center space-x-8 p-4 rounded-lg bg-card border">
+                    <StepIndicator step="upload" currentStep={currentStep} title="Upload" />
+                    <div className="h-px w-12 bg-border"></div>
+                    <StepIndicator step="edit" currentStep={currentStep} title="Review" />
+                    <div className="h-px w-12 bg-border"></div>
+                    <StepIndicator step="results" currentStep={currentStep} title="Edit & Refine" />
+                </div>
+            </div>
+             <div className="flex justify-center items-start">
+                {children}
+            </div>
+        </div>
+    )
+  }
+
   return (
-    <div className="container mx-auto py-8 px-4">
-      <div className="text-center mb-12">
-        <h1 className="text-4xl font-bold tracking-tighter sm:text-5xl">
-          ATS Resume Analyzer
-        </h1>
-        <p className="mt-4 max-w-2xl mx-auto text-muted-foreground md:text-xl">
-          Upload your resume to get an ATS-friendly analysis and keyword optimization suggestions.
-        </p>
-      </div>
-
-       <div className="flex justify-center mb-12">
-          <div className="flex items-center space-x-8 p-4 rounded-lg bg-card border">
-            <StepIndicator step="upload" currentStep={currentStep} title="Upload Resume" />
-            <div className="h-px w-12 bg-border"></div>
-            <StepIndicator step="edit" currentStep={currentStep} title="Review & Edit" />
-            <div className="h-px w-12 bg-border"></div>
-            <StepIndicator step="analyze" currentStep={currentStep} title="Analyze" />
-             <div className="h-px w-12 bg-border"></div>
-            <StepIndicator step="results" currentStep={currentStep} title="Results" />
-          </div>
-       </div>
-
-      <div className="flex justify-center items-start">
+    <MainWrapper>
         {renderContent()}
-      </div>
-    </div>
+    </MainWrapper>
   );
 }

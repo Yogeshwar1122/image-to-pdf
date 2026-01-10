@@ -1,0 +1,128 @@
+"use client";
+
+import type { AnalyzeResumeOutput } from '@/ai/flows/analyzeResumeFlow';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+
+interface EditorPanelProps {
+    resume: AnalyzeResumeOutput;
+    onResumeChange: (resume: AnalyzeResumeOutput) => void;
+}
+
+export function EditorPanel({ resume, onResumeChange }: EditorPanelProps) {
+
+    const handleAnalysisChange = (path: string, value: any) => {
+        const keys = path.split('.');
+        const newResume = { ...resume };
+
+        let current: any = newResume;
+        for (let i = 0; i < keys.length - 1; i++) {
+            const key = keys[i];
+            const match = key.match(/(\w+)\[(\d+)\]/); // Handle array indices like 'experience[0]'
+            if (match) {
+                current = current[match[1]][parseInt(match[2])];
+            } else {
+                current = current[key];
+            }
+        }
+        const finalKey = keys[keys.length - 1];
+        const match = finalKey.match(/(\w+)\[(\d+)\]/);
+        if (match) {
+            current[match[1]][parseInt(match[2])] = value;
+        } else {
+            current[finalKey] = value;
+        }
+
+        onResumeChange(newResume);
+    };
+
+    return (
+        <div className="p-4 overflow-y-auto bg-gray-50 border-r">
+            <Card className="w-full">
+                <CardHeader>
+                    <CardTitle>Edit Your Resume</CardTitle>
+                    <CardDescription>The AI has parsed your resume. Review and edit the fields below to ensure accuracy.</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-8">
+                    <div className="space-y-4">
+                        <Label htmlFor="summary" className="text-lg font-semibold">Summary</Label>
+                        <Textarea
+                            id="summary"
+                            value={resume.summary}
+                            onChange={(e) => handleAnalysisChange('summary', e.target.value)}
+                            className="min-h-[120px]"
+                        />
+                    </div>
+
+                    <div className="space-y-6">
+                        <h3 className="text-lg font-semibold">Experience</h3>
+                        {resume.experience.map((exp, index) => (
+                            <div key={index} className="space-y-4 rounded-md border p-4">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div className="space-y-2">
+                                        <Label htmlFor={`exp-title-${index}`}>Job Title</Label>
+                                        <Input id={`exp-title-${index}`} value={exp.jobTitle} onChange={e => handleAnalysisChange(`experience[${index}].jobTitle`, e.target.value)} />
+                                    </div>
+                                    <div className="space-y-2">
+                                        <Label htmlFor={`exp-company-${index}`}>Company</Label>
+                                        <Input id={`exp-company-${index}`} value={exp.company} onChange={e => handleAnalysisChange(`experience[${index}].company`, e.target.value)} />
+                                    </div>
+                                    <div className="space-y-2">
+                                        <Label htmlFor={`exp-location-${index}`}>Location</Label>
+                                        <Input id={`exp-location-${index}`} value={exp.location} onChange={e => handleAnalysisChange(`experience[${index}].location`, e.target.value)} />
+                                    </div>
+                                    <div className="space-y-2">
+                                        <Label>Dates</Label>
+                                        <div className="flex gap-2">
+                                            <Input value={exp.startDate} onChange={e => handleAnalysisChange(`experience[${index}].startDate`, e.target.value)} />
+                                            <Input value={exp.endDate} onChange={e => handleAnalysisChange(`experience[${index}].endDate`, e.target.value)} />
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="space-y-2">
+                                    <Label>Responsibilities</Label>
+                                    <Textarea value={exp.responsibilities.join('\n')} onChange={e => handleAnalysisChange(`experience[${index}].responsibilities`, e.target.value.split('\n'))} className="min-h-[100px]" />
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+
+                    <div className="space-y-6">
+                        <h3 className="text-lg font-semibold">Education</h3>
+                        {resume.education.map((edu, index) => (
+                            <div key={index} className="grid grid-cols-1 md:grid-cols-2 gap-4 rounded-md border p-4">
+                                <div className="space-y-2">
+                                    <Label htmlFor={`edu-degree-${index}`}>Degree</Label>
+                                    <Input id={`edu-degree-${index}`} value={edu.degree} onChange={e => handleAnalysisChange(`education[${index}].degree`, e.target.value)} />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor={`edu-school-${index}`}>School</Label>
+                                    <Input id={`edu-school-${index}`} value={edu.school} onChange={e => handleAnalysisChange(`education[${index}].school`, e.target.value)} />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor={`edu-grad-date-${index}`}>Graduation Date</Label>
+                                    <Input id={`edu-grad-date-${index}`} value={edu.graduationDate} onChange={e => handleAnalysisChange(`education[${index}].graduationDate`, e.target.value)} />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor={`edu-location-${index}`}>Location</Label>
+                                    <Input id={`edu-location-${index}`} value={edu.location} onChange={e => handleAnalysisChange(`education[${index}].location`, e.target.value)} />
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                    <div className="space-y-4">
+                        <Label htmlFor="skills" className="text-lg font-semibold">Skills</Label>
+                        <Textarea
+                            id="skills"
+                            value={resume.skills.join(', ')}
+                            onChange={(e) => handleAnalysisChange('skills', e.target.value.split(',').map(s => s.trim()))}
+                            placeholder="Comma-separated skills..."
+                        />
+                    </div>
+                </CardContent>
+            </Card>
+        </div>
+    );
+}
