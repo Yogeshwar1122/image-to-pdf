@@ -2,9 +2,11 @@
 
 import { useState, useRef, useEffect, type DragEvent } from 'react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import {
   UploadCloud,
@@ -12,10 +14,12 @@ import {
   GripVertical,
   CheckCircle,
   AlertCircle,
+  Loader2
 } from 'lucide-react';
 import Image from 'next/image';
 import { cn } from '@/lib/utils';
 import { extractText } from '@/ai/flows/extractText';
+import { analyzeResume, type AnalyzeResumeOutput } from '@/ai/flows/analyzeResumeFlow';
 
 type ImageFile = File & { preview: string };
 type Status = 'idle' | 'processing' | 'success' | 'error';
@@ -32,6 +36,8 @@ export default function Home() {
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [extractedText, setExtractedText] = useState<string>('');
+  const [analysisResult, setAnalysisResult] = useState<AnalyzeResumeOutput | null>(null);
+  const [analysisStatus, setAnalysisStatus] = useState<Status>('idle');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
   const [currentStep, setCurrentStep] = useState<Step>('upload');
@@ -155,12 +161,34 @@ export default function Home() {
         setProgress(100);
     }
   };
+  
+  const handleAnalyze = async () => {
+    if (!extractedText) return;
+    setAnalysisStatus('processing');
+    try {
+        const result = await analyzeResume({ resumeText: extractedText });
+        setAnalysisResult(result);
+        setAnalysisStatus('success');
+        setCurrentStep('analyze');
+    } catch(error) {
+        console.error(error);
+        setAnalysisStatus('error');
+        toast({
+            variant: "destructive",
+            title: "Analysis Failed",
+            description: "Could not parse the resume text. Please check the text and try again.",
+        });
+    }
+  };
+
 
   const reset = () => {
     setFiles([]);
     setStatus('idle');
+    setAnalysisStatus('idle');
     setProgress(0);
     setExtractedText('');
+    setAnalysisResult(null);
     setCurrentStep('upload');
   };
   
@@ -199,6 +227,35 @@ export default function Home() {
     setDraggedIndex(null);
     setDragOverIndex(null);
   };
+  
+  const handleAnalysisChange = (path: string, value: any) => {
+    if (!analysisResult) return;
+    
+    const keys = path.split('.');
+    setAnalysisResult(prev => {
+      const newState = { ...prev! };
+      let current: any = newState;
+      for (let i = 0; i < keys.length - 1; i++) {
+        const key = keys[i];
+        const match = key.match(/(\w+)\[(\d+)\]/); // Handle array indices like 'experience[0]'
+        if (match) {
+          current = current[match[1]][parseInt(match[2])];
+        } else {
+          current = current[key];
+        }
+      }
+      const finalKey = keys[keys.length - 1];
+      const match = finalKey.match(/(\w+)\[(\d+)\]/);
+      if (match) {
+        current[match[1]][parseInt(match[2])] = value;
+      } else {
+        current[finalKey] = value;
+      }
+      
+      return newState;
+    });
+  };
+
 
   const StepIndicator = ({ step, currentStep, title }: { step: Step, currentStep: Step, title: string }) => {
     const steps: Step[] = ['upload', 'edit', 'analyze', 'results'];
@@ -314,12 +371,12 @@ export default function Home() {
   const renderEditStep = () => (
     <Card className="w-full max-w-4xl">
       <CardHeader>
-        <CardTitle>Step 2: Review & Edit Resume</CardTitle>
+        <CardTitle>Step 2: Review & Edit Resume Text</CardTitle>
+        <CardDescription>
+          Below is the text extracted from your resume. Review and edit it as needed before we parse it into sections.
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <p className="text-muted-foreground">
-          Below is the text extracted from your resume. Review and edit it as needed before proceeding to analysis.
-        </p>
         <Textarea 
           value={extractedText}
           onChange={(e) => setExtractedText(e.target.value)}
@@ -328,11 +385,136 @@ export default function Home() {
         />
         <div className="flex justify-end gap-2 pt-4">
             <Button variant="outline" onClick={() => setCurrentStep('upload')}>Back</Button>
-            <Button onClick={() => setCurrentStep('analyze')}>Save and Continue</Button>
+            <Button onClick={handleAnalyze} disabled={analysisStatus === 'processing'}>
+                {analysisStatus === 'processing' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Parse & Continue
+            </Button>
         </div>
       </CardContent>
     </Card>
   );
+
+  const renderAnalyzeStep = () => {
+    if (!analysisResult) return (
+        <Card className="w-full max-w-4xl p-6">
+            <CardTitle>Error</CardTitle>
+            <CardContent><p>No analysis data found. Please go back and try again.</p></CardContent>
+        </Card>
+    );
+
+    return (
+        <Card className="w-full max-w-4xl">
+            <CardHeader>
+                <CardTitle>Step 3: Fine-Tune Your Resume</CardTitle>
+                <CardDescription>The AI has parsed your resume into sections. Review and edit the fields below to ensure accuracy.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-8">
+                <div className="space-y-4">
+                    <Label htmlFor="summary" className="text-lg font-semibold">Summary</Label>
+                    <Textarea 
+                        id="summary"
+                        value={analysisResult.summary}
+                        onChange={(e) => handleAnalysisChange('summary', e.target.value)}
+                        className="min-h-[120px]"
+                    />
+                </div>
+
+                <div className="space-y-6">
+                    <h3 className="text-lg font-semibold">Experience</h3>
+                    {analysisResult.experience.map((exp, index) => (
+                        <div key={index} className="space-y-4 rounded-md border p-4">
+                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="space-y-2">
+                                    <Label htmlFor={`exp-title-${index}`}>Job Title</Label>
+                                    <Input id={`exp-title-${index}`} value={exp.jobTitle} onChange={e => handleAnalysisChange(`experience[${index}].jobTitle`, e.target.value)} />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor={`exp-company-${index}`}>Company</Label>
+                                    <Input id={`exp-company-${index}`} value={exp.company} onChange={e => handleAnalysisChange(`experience[${index}].company`, e.target.value)} />
+                                </div>
+                                 <div className="space-y-2">
+                                    <Label htmlFor={`exp-location-${index}`}>Location</Label>
+                                    <Input id={`exp-location-${index}`} value={exp.location} onChange={e => handleAnalysisChange(`experience[${index}].location`, e.target.value)} />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label>Dates</Label>
+                                    <div className="flex gap-2">
+                                         <Input value={exp.startDate} onChange={e => handleAnalysisChange(`experience[${index}].startDate`, e.target.value)} />
+                                         <Input value={exp.endDate} onChange={e => handleAnalysisChange(`experience[${index}].endDate`, e.target.value)} />
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="space-y-2">
+                                <Label>Responsibilities</Label>
+                                <Textarea value={exp.responsibilities.join('\n')} onChange={e => handleAnalysisChange(`experience[${index}].responsibilities`, e.target.value.split('\n'))} className="min-h-[100px]" />
+                            </div>
+                        </div>
+                    ))}
+                </div>
+
+                <div className="space-y-6">
+                    <h3 className="text-lg font-semibold">Education</h3>
+                    {analysisResult.education.map((edu, index) => (
+                         <div key={index} className="grid grid-cols-1 md:grid-cols-2 gap-4 rounded-md border p-4">
+                            <div className="space-y-2">
+                                <Label htmlFor={`edu-degree-${index}`}>Degree</Label>
+                                <Input id={`edu-degree-${index}`} value={edu.degree} onChange={e => handleAnalysisChange(`education[${index}].degree`, e.target.value)} />
+                            </div>
+                             <div className="space-y-2">
+                                <Label htmlFor={`edu-school-${index}`}>School</Label>
+                                <Input id={`edu-school-${index}`} value={edu.school} onChange={e => handleAnalysisChange(`education[${index}].school`, e.target.value)} />
+                            </div>
+                             <div className="space-y-2">
+                                <Label htmlFor={`edu-grad-date-${index}`}>Graduation Date</Label>
+                                <Input id={`edu-grad-date-${index}`} value={edu.graduationDate} onChange={e => handleAnalysisChange(`education[${index}].graduationDate`, e.target.value)} />
+                            </div>
+                             <div className="space-y-2">
+                                <Label htmlFor={`edu-location-${index}`}>Location</Label>
+                                <Input id={`edu-location-${index}`} value={edu.location} onChange={e => handleAnalysisChange(`education[${index}].location`, e.target.value)} />
+                            </div>
+                        </div>
+                    ))}
+                </div>
+                 <div className="space-y-4">
+                    <Label htmlFor="skills" className="text-lg font-semibold">Skills</Label>
+                    <Textarea 
+                        id="skills"
+                        value={analysisResult.skills.join(', ')}
+                        onChange={(e) => handleAnalysisChange('skills', e.target.value.split(',').map(s => s.trim()))}
+                        placeholder="Comma-separated skills..."
+                    />
+                </div>
+
+
+                <div className="flex justify-end gap-2 pt-4">
+                    <Button variant="outline" onClick={() => setCurrentStep('edit')}>Back</Button>
+                    <Button onClick={() => setCurrentStep('results')}>See My Score</Button>
+                </div>
+            </CardContent>
+        </Card>
+    );
+  };
+  
+  const renderResultsStep = () => {
+    if (!analysisResult) return null;
+    
+    return (
+       <Card className="w-full max-w-4xl p-6">
+            <CardHeader>
+                <CardTitle>Step 4: View Results (Not Implemented)</CardTitle>
+                 <CardDescription>Initial ATS Score: {analysisResult.atsScore}/100. Feedback: {analysisResult.feedback}</CardDescription>
+            </CardHeader>
+           <CardContent>
+                <p>The final keyword matching and detailed scoring UI will be implemented next.</p>
+                 <div className="flex justify-end gap-2 pt-4">
+                    <Button variant="outline" onClick={() => setCurrentStep('analyze')}>Back</Button>
+                    <Button onClick={reset}>Start Over</Button>
+                </div>
+           </CardContent>
+       </Card>
+    );
+  };
+
 
   const renderContent = () => {
     if (status === 'processing') {
@@ -373,9 +555,9 @@ export default function Home() {
       case 'edit':
         return renderEditStep();
       case 'analyze':
-        return <Card className="w-full max-w-4xl p-6"><CardTitle>Step 3: Analyze with Job Description (Not Implemented)</CardTitle></Card>;
+        return renderAnalyzeStep();
       case 'results':
-        return <Card className="w-full max-w-4xl p-6"><CardTitle>Step 4: View Results (Not Implemented)</CardTitle></Card>;
+        return renderResultsStep();
       default:
         return renderUploadStep();
     }
