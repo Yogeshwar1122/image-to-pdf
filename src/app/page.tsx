@@ -29,6 +29,16 @@ type Step = 'upload' | 'edit' | 'results';
 
 const ACCEPTED_FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'];
 
+// Normalization function to convert array to object
+const normalizeSections = (sectionsArray: any[]) => {
+  if (!sectionsArray) return {};
+  return sectionsArray.reduce((acc, section) => {
+    acc[section.id] = section;
+    return acc;
+  }, {});
+};
+
+
 export default function Home() {
   const [file, setFile] = useState<ImageFile | null>(null);
   const [status, setStatus] = useState<Status>('idle');
@@ -161,8 +171,13 @@ export default function Home() {
             analyzeDesign({ documentDataUri: dataUri })
         ]);
 
+        const normalizedDesign = {
+          ...designResult,
+          sections: normalizeSections(designResult.sections),
+        };
+
         setAnalysisResult(contentResult);
-        setDesignAnalysis(designResult);
+        setDesignAnalysis(normalizedDesign as any);
         setAnalysisStatus('success');
     } catch(error) {
         console.error(error);

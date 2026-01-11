@@ -19,7 +19,8 @@ const AnalyzeDesignInputSchema = z.object({
 });
 export type AnalyzeDesignInput = z.infer<typeof AnalyzeDesignInputSchema>;
 
-const SectionConfigSchema = z.object({
+const SectionSchema = z.object({
+    id: z.string().describe('The identifier for the section (e.g., "header", "summary", "experience").'),
     column: z.enum(['full', 'left', 'right', 'main']),
     spacingAfter: z.number(),
     elements: z.array(z.string()).optional(),
@@ -84,14 +85,7 @@ const AnalyzeDesignOutputSchema = z.object({
       }),
     }),
   }),
-  sections: z.object({
-    header: SectionConfigSchema,
-    summary: SectionConfigSchema.optional(),
-    experience: SectionConfigSchema.optional(),
-    education: SectionConfigSchema.optional(),
-    skills: SectionConfigSchema.optional(),
-    projects: SectionConfigSchema.optional(),
-  }),
+  sections: z.array(SectionSchema),
   lists: z.object({
     style: z.enum(['disc', 'circle', 'square', 'none']),
     indent: z.number(),
@@ -171,6 +165,9 @@ const analyzeDesignFlow = ai.defineFlow(
     const {output} = await prompt(input);
     if (!output) {
       throw new Error('Failed to analyze resume design.');
+    }
+     if (!Array.isArray(output.sections)) {
+      throw new Error("Invalid design schema returned by AI: sections is not an array.");
     }
     return output;
   }
