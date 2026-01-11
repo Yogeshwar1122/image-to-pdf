@@ -2,3 +2,4 @@
 import './flows/convertToPdf';
 import './flows/extractText';
 import './flows/analyzeResumeFlow';
+import './flows/analyzeDesignFlow';
