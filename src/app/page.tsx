@@ -5,8 +5,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Textarea } from '@/components/ui/textarea';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import {
   UploadCloud,
@@ -20,13 +18,14 @@ import Image from 'next/image';
 import { cn } from '@/lib/utils';
 import { extractText } from '@/ai/flows/extractText';
 import { analyzeResume, type AnalyzeResumeOutput } from '@/ai/flows/analyzeResumeFlow';
+import { analyzeDesign, type AnalyzeDesignOutput } from '@/ai/flows/analyzeDesignFlow';
 import { EditorPanel } from '@/components/editor-panel';
 import { PreviewPanel } from '@/components/preview-panel';
 
 
 type ImageFile = File & { preview: string };
 type Status = 'idle' | 'processing' | 'success' | 'error';
-type Step = 'upload' | 'edit' | 'analyze' | 'results';
+type Step = 'upload' | 'edit' | 'results';
 
 
 const ACCEPTED_FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'];
@@ -40,6 +39,7 @@ export default function Home() {
   const [isDragging, setIsDragging] = useState(false);
   const [extractedText, setExtractedText] = useState<string>('');
   const [analysisResult, setAnalysisResult] = useState<AnalyzeResumeOutput | null>(null);
+  const [designAnalysis, setDesignAnalysis] = useState<AnalyzeDesignOutput | null>(null);
   const [analysisStatus, setAnalysisStatus] = useState<Status>('idle');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
@@ -57,7 +57,6 @@ export default function Home() {
 
     const newFiles = Array.from(selectedFiles).filter(file => {
       if (ACCEPTED_FILE_TYPES.includes(file.type)) {
-        // For this flow, we only want one file at a time.
         if (files.length + 1 > 1) {
           toast({
             variant: "destructive",
@@ -145,8 +144,8 @@ export default function Home() {
       const file = files[0];
       const dataUri = await fileToDataUri(file);
       
-      const result = await extractText({ documentDataUri: dataUri });
-      setExtractedText(result.extractedText);
+      const { extractedText: ocrText } = await extractText({ documentDataUri: dataUri });
+      setExtractedText(ocrText);
      
       setStatus('success');
       setCurrentStep('edit');
@@ -166,20 +165,30 @@ export default function Home() {
   };
   
   const handleAnalyze = async () => {
-    if (!extractedText) return;
+    if (!extractedText || !files[0]) return;
     setAnalysisStatus('processing');
+    
     try {
-        const result = await analyzeResume({ resumeText: extractedText });
-        setAnalysisResult(result);
+        const file = files[0];
+        const dataUri = await fileToDataUri(file);
+
+        // Run content and design analysis in parallel
+        const [contentResult, designResult] = await Promise.all([
+            analyzeResume({ resumeText: extractedText }),
+            analyzeDesign({ documentDataUri: dataUri })
+        ]);
+
+        setAnalysisResult(contentResult);
+        setDesignAnalysis(designResult);
         setAnalysisStatus('success');
-        setCurrentStep('results'); // Changed from 'analyze' to 'results'
+        setCurrentStep('results');
     } catch(error) {
         console.error(error);
         setAnalysisStatus('error');
         toast({
             variant: "destructive",
             title: "Analysis Failed",
-            description: "Could not parse the resume text. Please check the text and try again.",
+            description: "Could not parse the resume. Please check the extracted text and try again.",
         });
     }
   };
@@ -192,6 +201,7 @@ export default function Home() {
     setProgress(0);
     setExtractedText('');
     setAnalysisResult(null);
+    setDesignAnalysis(null);
     setCurrentStep('upload');
   };
   
@@ -231,35 +241,6 @@ export default function Home() {
     setDragOverIndex(null);
   };
   
-  const handleAnalysisChange = (path: string, value: any) => {
-    if (!analysisResult) return;
-    
-    const keys = path.split('.');
-    setAnalysisResult(prev => {
-      const newState = { ...prev! };
-      let current: any = newState;
-      for (let i = 0; i < keys.length - 1; i++) {
-        const key = keys[i];
-        const match = key.match(/(\w+)\[(\d+)\]/); // Handle array indices like 'experience[0]'
-        if (match) {
-          current = current[match[1]][parseInt(match[2])];
-        } else {
-          current = current[key];
-        }
-      }
-      const finalKey = keys[keys.length - 1];
-      const match = finalKey.match(/(\w+)\[(\d+)\]/);
-      if (match) {
-        current[match[1]][parseInt(match[2])] = value;
-      } else {
-        current[finalKey] = value;
-      }
-      
-      return newState;
-    });
-  };
-
-
   const StepIndicator = ({ step, currentStep, title }: { step: Step, currentStep: Step, title: string }) => {
     const steps: Step[] = ['upload', 'edit', 'results'];
     const stepIndex = steps.indexOf(step);
@@ -363,7 +344,7 @@ export default function Home() {
                 </div>
                 <div className="flex justify-center pt-4">
                   <Button size="lg" onClick={handleProcess} disabled={status === 'processing' || files.length === 0}>
-                    {status === 'processing' ? 'Processing...' : `Process Resume`}
+                    {status === 'processing' ? 'Extracting Text...' : `Extract Text`}
                   </Button>
                 </div>
               </div>
@@ -398,27 +379,40 @@ export default function Home() {
   );
 
   const renderResultsStep = () => {
-    if (!analysisResult) return null;
+    if (!analysisResult || !designAnalysis) {
+        return (
+            <Card className="w-full max-w-2xl text-center">
+              <CardHeader>
+                <CardTitle>Analyzing Resume...</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col items-center gap-4">
+                 <Loader2 className="mr-2 h-8 w-8 animate-spin text-primary" />
+                <p>Parsing content and analyzing design. This may take a moment.</p>
+              </CardContent>
+            </Card>
+        )
+    }
 
     return (
         <div className="grid grid-cols-1 md:grid-cols-2 h-full w-full max-w-full">
             <EditorPanel resume={analysisResult} onResumeChange={setAnalysisResult} />
-            <PreviewPanel resume={analysisResult} />
+            <PreviewPanel content={analysisResult} design={designAnalysis} />
         </div>
     );
   };
 
 
   const renderContent = () => {
-    if (status === 'processing') {
+    if (status === 'processing' || analysisStatus === 'processing') {
       return (
         <Card className="w-full max-w-2xl text-center">
           <CardHeader>
-            <CardTitle>Extracting Text...</CardTitle>
+            <CardTitle>{analysisStatus === 'processing' ? 'Analyzing...' : 'Extracting Text...'}</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col items-center gap-4">
-            <p>Your resume is being analyzed. This may take a moment.</p>
-            <Progress value={progress} className="w-full" />
+            <p>Your resume is being processed. This may take a moment.</p>
+            {status === 'processing' && <Progress value={progress} className="w-full" />}
+            {analysisStatus === 'processing' && <Loader2 className="h-8 w-8 animate-spin text-primary" />}
           </CardContent>
         </Card>
       );
