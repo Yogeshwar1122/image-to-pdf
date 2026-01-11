@@ -20,67 +20,94 @@ const AnalyzeDesignInputSchema = z.object({
 export type AnalyzeDesignInput = z.infer<typeof AnalyzeDesignInputSchema>;
 
 const AnalyzeDesignOutputSchema = z.object({
+  meta: z.object({
+    version: z.string().default('1.0.0'),
+    source: z.enum(['vision-ai']),
+    confidence: z.number().min(0).max(1),
+    locked: z.boolean().default(true),
+  }),
   page: z.object({
-    size: z.enum(["A4", "Letter", "Unknown"]),
-    orientation: z.enum(["portrait", "landscape"]),
-    margins: z.object({
-      top: z.number().nullable(),
-      right: z.number().nullable(),
-      bottom: z.number().nullable(),
-      left: z.number().nullable(),
+    size: z.enum(['A4', 'Letter']),
+    orientation: z.enum(['portrait', 'landscape']),
+    unit: z.literal('pt'),
+    margin: z.object({
+      top: z.number(),
+      right: z.number(),
+      bottom: z.number(),
+      left: z.number(),
     }),
   }),
-  layout: z.object({
-    type: z.enum(["single-column", "two-column", "mixed"]),
-    columnCount: z.number(),
+  grid: z.object({
+    type: z.enum(['single-column', 'two-column']),
+    gap: z.number(),
     columns: z.array(z.object({
-      position: z.enum(["left", "right", "center"]),
-      widthPercent: z.number().nullable(),
-      contentFlow: z.enum(["top-to-bottom"]),
+      id: z.enum(['left', 'right', 'main']),
+      width: z.number().min(0).max(1),
+      flow: z.literal('vertical'),
     })),
   }),
-  header: z.object({
-    alignment: z.enum(["left", "center", "right"]),
-    fontSize: z.number().nullable(),
-    fontWeight: z.enum(["regular", "bold", "semi-bold"]),
-    textTransform: z.enum(["uppercase", "titlecase", "none"]),
-    spacingBelow: z.number().nullable(),
-  }),
-  sections: z.array(z.object({
-    name: z.string().describe("section-identifier"),
-    position: z.enum(["left", "right", "full-width"]),
-    titleStyle: z.object({
-      fontSize: z.number().nullable(),
-      fontWeight: z.enum(["regular", "bold", "semi-bold"]),
-      textTransform: z.enum(["uppercase", "titlecase", "none"]),
-    }),
-    contentStyle: z.object({
-      fontSize: z.number().nullable(),
-      lineHeight: z.number().nullable(),
-      paragraphSpacing: z.number().nullable(),
-    }),
-    divider: z.object({
-      type: z.enum(["none", "line", "box", "shading"]),
-      thickness: z.number().nullable(),
-    }),
-  })),
   typography: z.object({
-    primaryFont: z.enum(["serif", "sans-serif", "monospace", "unknown"]),
-    secondaryFont: z.enum(["serif", "sans-serif", "monospace", "unknown"]),
-    baseFontSize: z.number().nullable(),
+    fontFamily: z.object({
+      primary: z.string(),
+      secondary: z.string(),
+    }),
+    scale: z.object({
+      name: z.object({
+        size: z.number(),
+        weight: z.number(),
+        lineHeight: z.number(),
+        letterSpacing: z.number(),
+        transform: z.enum(['uppercase', 'lowercase', 'capitalize', 'none']).optional(),
+      }),
+      sectionTitle: z.object({
+        size: z.number(),
+        weight: z.number(),
+        lineHeight: z.number(),
+        letterSpacing: z.number(),
+        transform: z.enum(['uppercase', 'lowercase', 'capitalize', 'none']),
+      }),
+      body: z.object({
+        size: z.number(),
+        weight: z.number(),
+        lineHeight: z.number(),
+      }),
+      meta: z.object({
+        size: z.number(),
+        weight: z.number(),
+        lineHeight: z.number(),
+      }),
+    }),
   }),
+  sections: z.record(z.string(), z.object({
+    column: z.enum(['full', 'left', 'right', 'main']),
+    spacingAfter: z.number(),
+    elements: z.array(z.string()).optional(),
+  })),
   lists: z.object({
-    bulletType: z.enum(["dot", "dash", "square", "none"]),
-    indent: z.number().nullable(),
-    spacing: z.number().nullable(),
+    style: z.enum(['disc', 'circle', 'square', 'none']),
+    indent: z.number(),
+    spacing: z.number(),
+    bulletSize: z.number(),
+  }),
+  decorations: z.object({
+    sectionDivider: z.object({
+      type: z.enum(['line', 'none']),
+      thickness: z.number(),
+      opacity: z.number().min(0).max(1),
+      spacing: z.object({
+        before: z.number(),
+        after: z.number(),
+      }),
+    }),
   }),
   footer: z.object({
-    present: z.boolean(),
-    alignment: z.enum(["left", "center", "right", "none"]),
-    fontSize: z.number().nullable(),
+    enabled: z.boolean(),
+    fontScale: z.literal('meta'),
+    alignment: z.enum(['left', 'center', 'right']),
+    spacingTop: z.number(),
   }),
-  confidenceScore: z.number(),
 });
+
 
 export type AnalyzeDesignOutput = z.infer<typeof AnalyzeDesignOutputSchema>;
 
@@ -119,7 +146,7 @@ Focus on:
 DO NOT extract resume text content.
 DO NOT summarize sections.
 DO NOT guess missing information.
-If a value cannot be determined confidently, use null.
+If a value cannot be determined confidently, use null where possible, or a reasonable default (e.g. 1.0 for line height).
 
 Return the result strictly in the JSON schema defined in the output.
 `,
