@@ -36,7 +36,7 @@ const AnalyzeDesignOutputSchema = z.object({
     columns: z.array(z.object({
       position: z.enum(["left", "right", "center"]),
       widthPercent: z.number().nullable(),
-      contentFlow: z.literal("top-to-bottom"),
+      contentFlow: z.enum(["top-to-bottom"]),
     })),
   }),
   header: z.object({
