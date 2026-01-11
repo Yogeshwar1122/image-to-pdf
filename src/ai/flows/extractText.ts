@@ -28,8 +28,11 @@ const extractTextFlow = ai.defineFlow(
     outputSchema: ExtractTextOutputSchema,
   },
   async ({ documentDataUri }) => {
+    const mimeType = documentDataUri.substring(documentDataUri.indexOf(':') + 1, documentDataUri.indexOf(';'));
+    const base64Data = documentDataUri.split(',')[1];
+
     const response = await ai.generate({
-      model: 'googleai/gemini-pro-vision',
+      model: 'googleai/gemini-1.5-flash',
       prompt: [
         {text: 'You are an expert at Optical Character Recognition (OCR). Extract all text from the following document. Maintain the original formatting as much as possible.'},
         {media: {
