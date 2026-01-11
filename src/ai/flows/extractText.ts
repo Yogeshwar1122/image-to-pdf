@@ -1,7 +1,7 @@
 'use server';
 
 import { ai } from '@/ai/genkit';
-import { z } from 'genkit';
+import { z } from 'zod';
 
 const ExtractTextInputSchema = z.object({
   documentDataUri: z
@@ -29,7 +29,7 @@ const extractTextFlow = ai.defineFlow(
   },
   async ({ documentDataUri }) => {
     const response = await ai.generate({
-      model: 'googleai/gemini-2.5-flash',
+      model: 'googleai/gemini-1.5-flash-latest',
       prompt: [
         {text: 'You are an expert at Optical Character Recognition (OCR). Extract all text from the following document. Maintain the original formatting as much as possible.'},
         {media: {
