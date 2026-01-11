@@ -50,6 +50,7 @@ export default function Home() {
   const [file, setFile] = useState<ImageFile | null>(null);
   const [status, setStatus] = useState<Status>('idle');
   const [progress, setProgress] = useState(0);
+  const [analysisProgress, setAnalysisProgress] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [extractedText, setExtractedText] = useState<string>('');
   const [analysisResult, setAnalysisResult] = useState<AnalyzeResumeOutput | null>(null);
@@ -167,8 +168,19 @@ export default function Home() {
   const handleAnalyze = async () => {
     if (!extractedText || !file) return;
     setAnalysisStatus('processing');
-    setCurrentStep('results'); // Move to results step to show loading state
-    
+    setAnalysisProgress(0);
+    setCurrentStep('results');
+
+    const interval = setInterval(() => {
+      setAnalysisProgress((prev) => {
+        if (prev >= 95) {
+          clearInterval(interval);
+          return prev;
+        }
+        return prev + Math.floor(Math.random() * 5 + 5);
+      });
+    }, 500);
+
     try {
         const dataUri = await fileToDataUri(file);
 
@@ -189,6 +201,9 @@ export default function Home() {
             title: "Analysis Failed",
             description: "Could not parse the resume. Please check the extracted text and try again.",
         });
+    } finally {
+        clearInterval(interval);
+        setAnalysisProgress(100);
     }
   };
 
@@ -198,6 +213,7 @@ export default function Home() {
     setStatus('idle');
     setAnalysisStatus('idle');
     setProgress(0);
+    setAnalysisProgress(0);
     setExtractedText('');
     setAnalysisResult(null);
     setDesignAnalysis(null);
@@ -328,8 +344,8 @@ export default function Home() {
                 <CardTitle>Analyzing Resume...</CardTitle>
               </CardHeader>
               <CardContent className="flex flex-col items-center gap-4">
-                 <Loader2 className="mr-2 h-8 w-8 animate-spin text-primary" />
                 <p>Parsing content and analyzing design. This may take a moment.</p>
+                <Progress value={analysisProgress} className="w-full" />
               </CardContent>
             </Card>
         )
