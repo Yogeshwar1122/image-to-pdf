@@ -32,4 +32,6 @@ const nextConfig: NextConfig = {
   },
 };
 
+// Force restart to fix turbopack issue
+
 export default nextConfig;

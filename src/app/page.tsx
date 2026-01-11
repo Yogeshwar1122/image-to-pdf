@@ -32,21 +32,6 @@ type Step = 'upload' | 'edit' | 'results';
 
 const ACCEPTED_FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'];
 
-const normalizeSections = (sectionsArray: any[]) => {
-  const map: Record<string, any> = {};
-
-  for (const section of sectionsArray ?? []) {
-    if (!section?.id) continue;
-    map[section.id] = {
-        ...section,
-        spacingAfter: section.spacingAfter ?? 12,
-        column: section.column ?? "full",
-        allowPageBreakInside: section.allowPageBreakInside ?? false
-    };
-  }
-  return map;
-};
-
 
 export default function Home() {
   const [file, setFile] = useState<ImageFile | null>(null);
@@ -464,3 +449,5 @@ export default function Home() {
     </MainWrapper>
   );
 }
+
+    
