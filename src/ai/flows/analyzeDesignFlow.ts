@@ -1,4 +1,4 @@
-'use server';
+"use server";
 /**
  * @fileOverview A flow for analyzing the visual design of a resume.
  *
@@ -20,12 +20,12 @@ const AnalyzeDesignInputSchema = z.object({
 export type AnalyzeDesignInput = z.infer<typeof AnalyzeDesignInputSchema>;
 
 const LayoutSchema = z.object({
-  type: z.literal('grid'),
-  variant: z.string(),
+  type: z.string(), // "grid"
+  variant: z.string(), // "asymmetric" etc.
   columns: z.array(z.number()),
   areas: z.array(z.array(z.string())),
-  rowGap: z.number(),
-  columnGap: z.number(),
+  rowGap: z.number().optional(),
+  columnGap: z.number().optional(),
 });
 
 const BlockSchema = z.object({
@@ -93,6 +93,11 @@ const analyzeDesignFlow = ai.defineFlow(
     }
      if (!output.layout || !output.blocks) {
       throw new Error("Invalid design schema returned by AI.");
+    }
+    // Post-generation validation and normalization can happen here
+    if (output.layout.type !== 'grid') {
+        console.warn(`AI returned layout type "${output.layout.type}", enforcing "grid".`);
+        output.layout.type = 'grid';
     }
     return output;
   }
