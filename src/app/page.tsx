@@ -21,6 +21,8 @@ import { analyzeDesign, type AnalyzeDesignOutput } from '@/ai/flows/analyzeDesig
 import { EditorPanel } from '@/components/editor-panel';
 import { PreviewPanel } from '@/components/preview-panel';
 
+export const dynamic = 'force-dynamic';
+
 
 type ImageFile = File & { preview: string };
 type Status = 'idle' | 'processing' | 'success' | 'error';
@@ -29,9 +31,7 @@ type Step = 'upload' | 'edit' | 'results';
 
 const ACCEPTED_FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'];
 
-// Normalization function remains for potential future use or different data structures
 const normalizeSections = (sectionsArray: any[]) => {
-  if (!Array.isArray(sectionsArray)) return {};
   const map: Record<string, any> = {};
 
   for (const section of sectionsArray ?? []) {
@@ -40,6 +40,7 @@ const normalizeSections = (sectionsArray: any[]) => {
         ...section,
         spacingAfter: section.spacingAfter ?? 12,
         column: section.column ?? "full",
+        allowPageBreakInside: section.allowPageBreakInside ?? false
     };
   }
   return map;
@@ -191,6 +192,7 @@ export default function Home() {
         ]);
         
         setAnalysisResult(contentResult);
+        const normalizedDesign = { ...designResult, sections: normalizeSections(designResult.layout.areas.flat().map(area => ({ id: area, ...(designResult.blocks[area] || {}) }))) };
         setDesignAnalysis(designResult);
         setAnalysisStatus('success');
     } catch(error) {
