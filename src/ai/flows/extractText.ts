@@ -29,7 +29,7 @@ const extractTextFlow = ai.defineFlow(
   },
   async ({ documentDataUri }) => {
     const response = await ai.generate({
-      model: 'googleai/gemini-pro',
+      model: 'googleai/gemini-pro-vision',
       prompt: [
         {text: 'You are an expert at Optical Character Recognition (OCR). Extract all text from the following document. Maintain the original formatting as much as possible.'},
         {media: {
