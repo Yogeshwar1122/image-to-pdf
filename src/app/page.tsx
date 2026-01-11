@@ -22,6 +22,7 @@ import { EditorPanel } from '@/components/editor-panel';
 import { PreviewPanel } from '@/components/preview-panel';
 
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 
 
 type ImageFile = File & { preview: string };
