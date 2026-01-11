@@ -32,6 +32,6 @@ const nextConfig: NextConfig = {
   },
 };
 
-// Force restart to fix turbopack issue
+// Forcing a server restart to clear a Turbopack cache issue.
 
 export default nextConfig;
