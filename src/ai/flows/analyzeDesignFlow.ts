@@ -19,6 +19,12 @@ const AnalyzeDesignInputSchema = z.object({
 });
 export type AnalyzeDesignInput = z.infer<typeof AnalyzeDesignInputSchema>;
 
+const SectionConfigSchema = z.object({
+    column: z.enum(['full', 'left', 'right', 'main']),
+    spacingAfter: z.number(),
+    elements: z.array(z.string()).optional(),
+  });
+
 const AnalyzeDesignOutputSchema = z.object({
   meta: z.object({
     version: z.string().default('1.0.0'),
@@ -78,11 +84,14 @@ const AnalyzeDesignOutputSchema = z.object({
       }),
     }),
   }),
-  sections: z.record(z.string(), z.object({
-    column: z.enum(['full', 'left', 'right', 'main']),
-    spacingAfter: z.number(),
-    elements: z.array(z.string()).optional(),
-  })),
+  sections: z.object({
+    header: SectionConfigSchema,
+    summary: SectionConfigSchema.optional(),
+    experience: SectionConfigSchema.optional(),
+    education: SectionConfigSchema.optional(),
+    skills: SectionConfigSchema.optional(),
+    projects: SectionConfigSchema.optional(),
+  }),
   lists: z.object({
     style: z.enum(['disc', 'circle', 'square', 'none']),
     indent: z.number(),
