@@ -193,7 +193,6 @@ export default function Home() {
         ]);
         
         setAnalysisResult(contentResult);
-        const normalizedDesign = { ...designResult, sections: normalizeSections(designResult.layout.areas.flat().map(area => ({ id: area, ...(designResult.blocks[area] || {}) }))) };
         setDesignAnalysis(designResult);
         setAnalysisStatus('success');
     } catch(error) {
