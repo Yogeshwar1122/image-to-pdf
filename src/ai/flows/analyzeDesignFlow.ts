@@ -29,7 +29,7 @@ const AnalyzeDesignOutputSchema = z.object({
   page: z.object({
     size: z.enum(['A4', 'Letter', 'Unknown']),
     orientation: z.enum(['portrait', 'landscape']),
-    unit: z.literal('pt'),
+    unit: z.enum(['pt']),
     margin: z.object({
       top: z.number().nullable(),
       right: z.number().nullable(),
@@ -102,7 +102,7 @@ const AnalyzeDesignOutputSchema = z.object({
   }),
   footer: z.object({
     enabled: z.boolean(),
-    fontScale: z.literal('meta'),
+    fontScale: z.enum(['meta']),
     alignment: z.enum(['left', 'center', 'right']),
     spacingTop: z.number(),
   }),
