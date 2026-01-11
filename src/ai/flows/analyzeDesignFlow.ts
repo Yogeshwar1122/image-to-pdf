@@ -27,23 +27,23 @@ const AnalyzeDesignOutputSchema = z.object({
     locked: z.boolean().default(true),
   }),
   page: z.object({
-    size: z.enum(['A4', 'Letter']),
+    size: z.enum(['A4', 'Letter', 'Unknown']),
     orientation: z.enum(['portrait', 'landscape']),
     unit: z.literal('pt'),
     margin: z.object({
-      top: z.number(),
-      right: z.number(),
-      bottom: z.number(),
-      left: z.number(),
+      top: z.number().nullable(),
+      right: z.number().nullable(),
+      bottom: z.number().nullable(),
+      left: z.number().nullable(),
     }),
   }),
   grid: z.object({
-    type: z.enum(['single-column', 'two-column']),
-    gap: z.number(),
+    type: z.enum(['single-column', 'two-column', 'mixed']),
+    gap: z.number().nullable(),
     columns: z.array(z.object({
       id: z.enum(['left', 'right', 'main']),
-      width: z.number().min(0).max(1),
-      flow: z.literal('vertical'),
+      width: z.number().min(0).max(1).nullable(),
+      flow: z.enum(['vertical']),
     })),
   }),
   typography: z.object({
@@ -146,7 +146,7 @@ Focus on:
 DO NOT extract resume text content.
 DO NOT summarize sections.
 DO NOT guess missing information.
-If a value cannot be determined confidently, use null where possible, or a reasonable default (e.g. 1.0 for line height).
+If a value cannot be determined confidently, use a reasonable default.
 
 Return the result strictly in the JSON schema defined in the output.
 `,

@@ -10,194 +10,208 @@ interface ResumeRendererProps {
     design: AnalyzeDesignOutput;
 }
 
-const fontMap = {
-    "serif": "font-serif",
-    "sans-serif": "font-sans",
-    "monospace": "font-mono",
-    "unknown": "font-sans",
-};
-
-const fontWeightMap = {
-    "regular": "font-normal",
-    "bold": "font-bold",
-    "semi-bold": "font-semibold",
+const fontWeightMap: {[key: number]: string} = {
+    100: "font-thin",
+    200: "font-extralight",
+    300: "font-light",
+    400: "font-normal",
+    500: "font-medium",
+    600: "font-semibold",
+    700: "font-bold",
+    800: "font-extrabold",
+    900: "font-black",
 }
 
 const textAlignMap = {
     "left": "text-left",
     "center": "text-center",
     "right": "text-right",
-    "none": "text-left",
 }
 
 const textTransformMap = {
     "uppercase": "uppercase",
-    "titlecase": "capitalize",
+    "lowercase": "lowercase",
+    "capitalize": "capitalize",
     "none": "normal-case",
 }
 
-const getFontFamily = (fontName: string | undefined) => {
+const getFontFamily = (fontName: string) => {
     switch (fontName) {
-        case 'serif': return 'Lora, serif';
-        case 'sans-serif': return 'Inter, sans-serif';
-        case 'monospace': return 'monospace';
-        default: return 'Inter, sans-serif';
+        case 'Lora': return 'font-serif';
+        case 'Inter': return 'font-sans';
+        default: return 'font-sans';
     }
-}
-
-
-function SectionPreview({ sectionContent, sectionDesign }: { sectionContent: any, sectionDesign: any }) {
-    if (!sectionContent || sectionContent.items.length === 0) return null;
-
-    const titleStyle = {
-        fontSize: sectionDesign?.titleStyle?.fontSize ? `${sectionDesign.titleStyle.fontSize}px` : undefined,
-        fontWeight: sectionDesign?.titleStyle?.fontWeight,
-        textTransform: sectionDesign?.titleStyle?.textTransform,
-    };
-    
-    const contentStyle = {
-        fontSize: sectionDesign?.contentStyle?.fontSize ? `${sectionDesign.contentStyle.fontSize}px` : undefined,
-        lineHeight: sectionDesign?.contentStyle?.lineHeight || undefined,
-    }
-    
-    const dividerStyle = {
-        borderBottomWidth: sectionDesign?.divider?.type === 'line' ? (sectionDesign.divider.thickness || 1) : 0,
-    }
-
-    return (
-        <div className="mb-6">
-            <h2 
-                className={cn(
-                    "pb-1 mb-2 tracking-widest",
-                    fontWeightMap[titleStyle.fontWeight as keyof typeof fontWeightMap],
-                    textTransformMap[titleStyle.textTransform as keyof typeof textTransformMap],
-                )}
-                style={{ fontSize: titleStyle.fontSize, ...dividerStyle }}
-            >
-                {sectionContent.title}
-            </h2>
-            <div style={{ fontSize: contentStyle.fontSize, lineHeight: contentStyle.lineHeight }}>
-                {sectionContent.type === 'experience' && sectionContent.items.map((item: any, index: number) => (
-                    <div key={index} className="mb-4">
-                        <div className="flex justify-between items-baseline">
-                            <h3 className="text-lg font-semibold">{item.jobTitle}</h3>
-                            <p className="text-sm text-gray-600">{item.startDate} – {item.endDate}</p>
-                        </div>
-                        <div className="flex justify-between items-baseline">
-                            <p className="font-medium">{item.company}</p>
-                            <p className="text-sm text-gray-600">{item.location}</p>
-                        </div>
-                        <ul className="list-disc pl-5 mt-1 space-y-1">
-                            {item.responsibilities.map((resp: string, rIndex: number) => (
-                                <li key={rIndex}>{resp}</li>
-                            ))}
-                        </ul>
-                    </div>
-                ))}
-                {sectionContent.type === 'education' && sectionContent.items.map((item: any, index: number) => (
-                    <div key={index} className="mb-3">
-                        <div className="flex justify-between items-baseline">
-                            <h3 className="text-lg font-semibold">{item.degree}</h3>
-                            <p className="text-sm text-gray-600">{item.graduationDate}</p>
-                        </div>
-                        <div className="flex justify-between items-baseline">
-                            <p className="font-medium">{item.school}</p>
-                            <p className="text-sm text-gray-600">{item.location}</p>
-                        </div>
-                    </div>
-                ))}
-                {sectionContent.type === 'skills' && (
-                    <p>{sectionContent.items.join(' · ')}</p>
-                )}
-            </div>
-        </div>
-    )
 }
 
 export function ResumeRenderer({ content, design }: ResumeRendererProps) {
     
-    // Placeholder for name/contact until it's in the content schema
-    const getHeaderFromExperience = () => {
-        if (content.experience && content.experience.length > 0) {
-            return {
-                name: "Your Name",
-                title: content.experience[0].jobTitle,
-                location: content.experience[0].location
-            }
-        }
-        return { name: "Your Name", title: "Professional", location: "Your Location" };
+    // In a real app, you would have a more robust way to get contact info
+    const contactInfo = {
+        email: "your.email@email.com",
+        phone: "(555) 123-4567",
+        location: "Your City, State"
     }
-    const headerContent = getHeaderFromExperience();
 
-    const sections = [
-        { id: 'experience', type: 'experience', title: 'Experience', items: content.experience },
-        { id: 'education', type: 'education', title: 'Education', items: content.education },
-        { id: 'skills', type: 'skills', title: 'Skills', items: content.skills },
-    ];
-    
     const pageStyle = {
-        fontFamily: getFontFamily(design.typography?.primaryFont),
-        fontSize: design.typography?.baseFontSize ? `${design.typography.baseFontSize}px` : '11px',
-        paddingTop: design.page?.margins?.top ? `${design.page.margins.top}px` : '1in',
-        paddingBottom: design.page?.margins?.bottom ? `${design.page.margins.bottom}px` : '1in',
-        paddingLeft: design.page?.margins?.left ? `${design.page.margins.left}px` : '1in',
-        paddingRight: design.page?.margins?.right ? `${design.page.margins.right}px` : '1in',
+        paddingTop: `${design.page.margin.top || 40}pt`,
+        paddingBottom: `${design.page.margin.bottom || 40}pt`,
+        paddingLeft: `${design.page.margin.left || 36}pt`,
+        paddingRight: `${design.page.margin.right || 36}pt`,
+        fontFamily: design.typography.fontFamily.primary,
+        fontSize: `${design.typography.scale.body.size}pt`,
+        lineHeight: design.typography.scale.body.lineHeight,
     };
     
+    const columnsStyle = {
+        display: 'grid',
+        gridTemplateColumns: design.grid.columns.map(c => `${c.width! * 100}%`).join(' '),
+        gap: `${design.grid.gap}pt`,
+    };
+
     const headerStyle = {
-       fontSize: design.header?.fontSize ? `${design.header.fontSize}px` : undefined,
-       marginBottom: design.header?.spacingBelow ? `${design.header.spacingBelow}px` : undefined,
+        ...design.typography.scale.name,
+        letterSpacing: design.typography.scale.name.letterSpacing ? `${design.typography.scale.name.letterSpacing}pt` : undefined,
+    }
+    
+    const sectionTitleStyle = (id: string) => {
+      const sectionDesign = design.sections[id];
+      if (!sectionDesign) return {};
+      return {
+          ...design.typography.scale.sectionTitle,
+          letterSpacing: design.typography.scale.sectionTitle.letterSpacing ? `${design.typography.scale.sectionTitle.letterSpacing}pt` : undefined,
+      }
+    };
+    
+    const sectionBodyStyle = {
+        ...design.typography.scale.body
     }
 
-    const findSectionDesign = (name: string) => {
-        return design.sections?.find(s => s.name.toLowerCase().includes(name));
+    const dividerStyle = {
+        borderBottomWidth: design.decorations.sectionDivider.type === 'line' ? `${design.decorations.sectionDivider.thickness}pt` : '0',
+        opacity: design.decorations.sectionDivider.opacity,
+        marginTop: `${design.decorations.sectionDivider.spacing.before}pt`,
+        marginBottom: `${design.decorations.sectionDivider.spacing.after}pt`,
+    };
+
+    const renderHeader = () => {
+        const headerDesign = design.sections.header;
+        return (
+            <div 
+                style={{ marginBottom: `${headerDesign.spacingAfter}pt` }} 
+                className={textAlignMap[design.typography.scale.name.transform as keyof typeof textAlignMap] ?? 'text-center'}
+            >
+                <h1 
+                    className={cn(
+                        fontWeightMap[headerStyle.weight],
+                        textTransformMap[headerStyle.transform as keyof typeof textTransformMap]
+                    )}
+                    style={{ fontSize: `${headerStyle.size}pt`, lineHeight: headerStyle.lineHeight, letterSpacing: headerStyle.letterSpacing }}
+                >
+                    {"Your Name"} {/* Placeholder */}
+                </h1>
+                {/* Contact info will be added here from content once schema supports it */}
+                <div className="flex justify-center gap-x-3 text-sm" style={{fontSize: `${design.typography.scale.meta.size}pt`, lineHeight: design.typography.scale.meta.lineHeight}}>
+                    <span>{contactInfo.location}</span>
+                    <span>&middot;</span>
+                    <span>{contactInfo.email}</span>
+                    <span>&middot;</span>
+                    <span>{contactInfo.phone}</span>
+                </div>
+            </div>
+        )
+    };
+    
+    const renderSection = (id: string, contentItem: any) => {
+        const sectionDesign = design.sections[id];
+        if (!sectionDesign || !contentItem) return null;
+
+        const TitleComponent = () => (
+             <h2
+                className={cn(
+                    fontWeightMap[design.typography.scale.sectionTitle.weight],
+                    textTransformMap[design.typography.scale.sectionTitle.transform as keyof typeof textTransformMap]
+                )}
+                style={sectionTitleStyle(id)}
+             >
+                {id}
+            </h2>
+        );
+        
+        const DividerComponent = () => (
+             <div style={dividerStyle} />
+        );
+
+        return (
+            <div style={{ marginBottom: `${sectionDesign.spacingAfter}pt`}}>
+                <TitleComponent />
+                <DividerComponent />
+                <div style={sectionBodyStyle}>
+                    {id === 'summary' && <p>{contentItem}</p>}
+                    {id === 'skills' && <p>{contentItem.join(', ')}</p>}
+                    {id === 'experience' && contentItem.map((exp: any, index: number) => (
+                        <div key={index} style={{ marginBottom: '12pt'}}>
+                            <div className="flex justify-between items-baseline">
+                                <p className={fontWeightMap[600]}>{exp.jobTitle}</p>
+                                <p style={{fontSize: design.typography.scale.meta.size}}>{exp.startDate} - {exp.endDate}</p>
+                            </div>
+                             <div className="flex justify-between items-baseline">
+                                <p className={fontWeightMap[500]}>{exp.company}</p>
+                                <p style={{fontSize: design.typography.scale.meta.size}}>{exp.location}</p>
+                            </div>
+                            <ul style={{ paddingLeft: `${design.lists.indent}pt`, listStyleType: design.lists.style, marginTop: '4pt', spaceY: `${design.lists.spacing}pt` }}>
+                                {exp.responsibilities.map((r: string, i: number) => <li key={i}>{r}</li>)}
+                            </ul>
+                        </div>
+                    ))}
+                    {id === 'education' && contentItem.map((edu: any, index: number) => (
+                         <div key={index} style={{ marginBottom: '8pt'}}>
+                            <div className="flex justify-between items-baseline">
+                                <p className={fontWeightMap[600]}>{edu.degree}</p>
+                                <p style={{fontSize: design.typography.scale.meta.size}}>{edu.graduationDate}</p>
+                            </div>
+                            <p>{edu.school}</p>
+                         </div>
+                    ))}
+                </div>
+            </div>
+        )
     }
+
+    const sectionOrder = Object.keys(design.sections);
+    const columns: { [key: string]: string[] } = { '0': [], '1': [] };
+    
+    // Simplified column logic, assuming "left" is col 0, "right" is col 1
+    sectionOrder.forEach(id => {
+      const sectionDesign = design.sections[id];
+      if (!sectionDesign) return;
+      
+      if (id === 'header') return; // Header is special cased
+
+      const colIndex = sectionDesign.column === 'left' ? 0 : 1;
+      columns[colIndex].push(id);
+    });
+    
+    if (design.grid.type === 'single-column') {
+        columns['0'] = sectionOrder.filter(id => id !== 'header');
+        columns['1'] = [];
+    }
+
 
     return (
         <div 
-            className="bg-white shadow-lg max-w-[8.5in] min-h-[11in] mx-auto text-gray-800"
-            style={pageStyle}
+            className={cn("bg-white shadow-lg text-gray-800", getFontFamily(design.typography.fontFamily.primary))}
+            style={{ width: '8.5in', minHeight: '11in', ...pageStyle }}
         >
-            <div 
-                className={cn(
-                    "mb-8",
-                    textAlignMap[design.header.alignment]
-                )}
-                style={headerStyle}
-             >
-                <h1 className={cn(
-                    "tracking-wider",
-                    fontWeightMap[design.header.fontWeight as keyof typeof fontWeightMap],
-                    textTransformMap[design.header.textTransform as keyof typeof textTransformMap]
-                    )}
-                    style={{ fontSize: headerStyle.fontSize }}
-                >
-                    {headerContent.name}
-                </h1>
-                <p className="text-lg font-medium text-gray-600">{headerContent.title}</p>
-                <div className="flex justify-center gap-4 text-sm mt-2">
-                    <span>{headerContent.location}</span>
-                    <span>·</span>
-                    <span>your.email@email.com</span>
-                    <span>·</span>
-                    <span>(555) 123-4567</span>
+            {renderHeader()}
+
+            <div style={columnsStyle}>
+                <div> {/* Column 1 */}
+                    {columns[0].map(id => renderSection(id, (content as any)[id]))}
+                </div>
+                <div> {/* Column 2 */}
+                    {columns[1].map(id => renderSection(id, (content as any)[id]))}
                 </div>
             </div>
-
-            {content.summary && (
-                <div className="mb-6">
-                    <h2 className="text-xl font-bold border-b-2 border-gray-300 pb-1 mb-2 uppercase tracking-widest">Summary</h2>
-                    <p className="text-sm">{content.summary}</p>
-                </div>
-            )}
-            
-            {sections.map(sec => (
-                <SectionPreview 
-                    key={sec.id} 
-                    sectionContent={sec}
-                    sectionDesign={findSectionDesign(sec.id)}
-                />
-            ))}
         </div>
     );
 }
