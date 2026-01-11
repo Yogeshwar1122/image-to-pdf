@@ -7,7 +7,7 @@ const ExtractTextInputSchema = z.object({
   documentDataUri: z
     .string()
     .describe(
-      "A document (image or PDF), as a data URI that must include a MIME type and use Base64 encoding. Expected format: 'data:<mimetype>;base64,<encoded_data>'."
+      "A document (image or PDF), as a data URI that must include a MIME type and use Base64 encoding. Expected format: 'data:<mimetype>;base64,<encoded_data>'"
     ),
 });
 export type ExtractTextInput = z.infer<typeof ExtractTextInputSchema>;
@@ -28,18 +28,15 @@ const extractTextFlow = ai.defineFlow(
     outputSchema: ExtractTextOutputSchema,
   },
   async ({ documentDataUri }) => {
-    const llm = ai.model('googleai/gemini-1.5-flash');
-
     const response = await ai.generate({
-      model: llm,
-      prompt: {
-        text: 'You are an expert at Optical Character Recognition (OCR). Extract all text from the following document. Maintain the original formatting as much as possible.',
-        media: [
-          {
+      model: 'googleai/gemini-1.5-flash',
+      prompt: [
+        {text: 'You are an expert at Optical Character Recognition (OCR). Extract all text from the following document. Maintain the original formatting as much as possible.'},
+        {media: {
             url: documentDataUri,
-          },
-        ],
-      },
+          }
+        }
+      ],
     });
 
     return {
