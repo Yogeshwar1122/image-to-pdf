@@ -22,13 +22,13 @@ const fontWeightMap: {[key: number]: string} = {
     900: "font-black",
 }
 
-const textAlignMap = {
+const textAlignMap: any = {
     "left": "text-left",
     "center": "text-center",
     "right": "text-right",
 }
 
-const textTransformMap = {
+const textTransformMap: any = {
     "uppercase": "uppercase",
     "lowercase": "lowercase",
     "capitalize": "capitalize",
@@ -55,8 +55,8 @@ const getColumnSpan = (column: 'full' | 'left' | 'right' | 'main', gridType: str
 }
 
 export function ResumeRenderer({ content, design }: ResumeRendererProps) {
-    if (!content || !design) {
-        return <div className="bg-white shadow-lg p-8" style={{ width: '8.5in', height: '11in' }}>Loading...</div>;
+    if (!content || !design || !design.sections || typeof design.sections !== 'object') {
+        return <div className="bg-white shadow-lg p-8" style={{ width: '8.5in', height: '11in' }}>Loading or invalid design...</div>;
     }
 
     const pageStyle = {
@@ -69,7 +69,7 @@ export function ResumeRenderer({ content, design }: ResumeRendererProps) {
         lineHeight: design.typography.scale.body.lineHeight,
     };
     
-    const gridStyle = {
+    const gridStyle: React.CSSProperties = {
         display: 'grid',
         gridTemplateColumns: design.grid.type === 'two-column' 
             ? `${(design.grid.columns[0]?.width || 0.5) * 100}% ${(design.grid.columns[1]?.width || 0.5) * 100}%`
@@ -101,7 +101,7 @@ export function ResumeRenderer({ content, design }: ResumeRendererProps) {
     };
 
     const renderHeader = () => {
-        const headerDesign = design.sections.header;
+        const headerDesign = design.sections?.header ?? { spacingAfter: 18, alignment: "center" };
         // A placeholder for name, ideally this comes from the content model
         const name = "Your Name"; 
         const contactInfo = { email: "your.email@example.com", phone: "123-456-7890", location: "City, State" };
@@ -109,12 +109,12 @@ export function ResumeRenderer({ content, design }: ResumeRendererProps) {
         return (
             <div 
                 style={{ marginBottom: `${headerDesign.spacingAfter}pt` }} 
-                className={textAlignMap.center} // Header is almost always centered
+                className={textAlignMap[headerDesign.alignment] || 'text-center'} 
             >
                 <h1 
                     className={cn(
                         fontWeightMap[headerStyle.weight],
-                        textTransformMap[headerStyle.transform as keyof typeof textTransformMap]
+                        textTransformMap[headerStyle.transform]
                     )}
                     style={{ fontSize: `${headerStyle.size}pt`, lineHeight: headerStyle.lineHeight, letterSpacing: headerStyle.letterSpacing }}
                 >
@@ -140,7 +140,7 @@ export function ResumeRenderer({ content, design }: ResumeRendererProps) {
              <h2
                 className={cn(
                     fontWeightMap[design.typography.scale.sectionTitle.weight],
-                    textTransformMap[design.typography.scale.sectionTitle.transform as keyof typeof textTransformMap]
+                    textTransformMap[design.typography.scale.sectionTitle.transform]
                 )}
                 style={sectionTitleStyle(id)}
              >
@@ -195,8 +195,8 @@ export function ResumeRenderer({ content, design }: ResumeRendererProps) {
       const sectionDesign = design.sections[id];
       if (!sectionDesign) return;
       
-      const colId = sectionDesign.column === 'left' ? '0' : '1';
-      columns[colId].push(id);
+      const colId = sectionDesign.column === 'left' ? '0' : (sectionDesign.column === 'right' ? '1' : '0');
+      columns[colId as '0' | '1'].push(id);
     });
     
     if (design.grid.type === 'single-column') {
@@ -207,6 +207,7 @@ export function ResumeRenderer({ content, design }: ResumeRendererProps) {
         columns['0'] = singleColSections;
         columns['1'] = [];
     }
+
 
     return (
         <div 

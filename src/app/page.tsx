@@ -31,11 +31,13 @@ const ACCEPTED_FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/hei
 
 // Normalization function to convert array to object
 const normalizeSections = (sectionsArray: any[]) => {
-  if (!sectionsArray) return {};
+  if (!Array.isArray(sectionsArray)) return {};
   return sectionsArray.reduce((acc, section) => {
-    acc[section.id] = section;
+    if (section && section.id) {
+        acc[section.id] = section;
+    }
     return acc;
-  }, {});
+  }, {} as Record<string, any>);
 };
 
 
