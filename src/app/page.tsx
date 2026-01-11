@@ -29,15 +29,20 @@ type Step = 'upload' | 'edit' | 'results';
 
 const ACCEPTED_FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'];
 
-// Normalization function to convert array to object
+// Normalization function remains for potential future use or different data structures
 const normalizeSections = (sectionsArray: any[]) => {
   if (!Array.isArray(sectionsArray)) return {};
-  return sectionsArray.reduce((acc, section) => {
-    if (section && section.id) {
-        acc[section.id] = section;
-    }
-    return acc;
-  }, {} as Record<string, any>);
+  const map: Record<string, any> = {};
+
+  for (const section of sectionsArray ?? []) {
+    if (!section?.id) continue;
+    map[section.id] = {
+        ...section,
+        spacingAfter: section.spacingAfter ?? 12,
+        column: section.column ?? "full",
+    };
+  }
+  return map;
 };
 
 
@@ -172,14 +177,9 @@ export default function Home() {
             analyzeResume({ resumeText: extractedText }),
             analyzeDesign({ documentDataUri: dataUri })
         ]);
-
-        const normalizedDesign = {
-          ...designResult,
-          sections: normalizeSections(designResult.sections),
-        };
-
+        
         setAnalysisResult(contentResult);
-        setDesignAnalysis(normalizedDesign as any);
+        setDesignAnalysis(designResult);
         setAnalysisStatus('success');
     } catch(error) {
         console.error(error);

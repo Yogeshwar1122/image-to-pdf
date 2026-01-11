@@ -19,96 +19,31 @@ const AnalyzeDesignInputSchema = z.object({
 });
 export type AnalyzeDesignInput = z.infer<typeof AnalyzeDesignInputSchema>;
 
-const SectionSchema = z.object({
-    id: z.string().describe('The identifier for the section (e.g., "header", "summary", "experience").'),
-    column: z.enum(['full', 'left', 'right', 'main']),
-    spacingAfter: z.number(),
-    elements: z.array(z.string()).optional(),
-  });
+const LayoutSchema = z.object({
+  type: z.literal('grid'),
+  variant: z.string(),
+  columns: z.array(z.number()),
+  areas: z.array(z.array(z.string())),
+  rowGap: z.number(),
+  columnGap: z.number(),
+});
+
+const BlockSchema = z.object({
+  type: z.string(),
+  role: z.string().optional(),
+  sizePolicy: z.string().optional(),
+  width: z.number().optional(),
+  height: z.number().optional(),
+  borderRadius: z.number().optional(),
+  objectFit: z.string().optional(),
+  headingStyle: z.string().optional(),
+  spacingBefore: z.number().optional(),
+  spacingAfter: z.number().optional(),
+});
 
 const AnalyzeDesignOutputSchema = z.object({
-  meta: z.object({
-    version: z.string().default('1.0.0'),
-    source: z.enum(['vision-ai']),
-    confidence: z.number().min(0).max(1),
-    locked: z.boolean().default(true),
-  }),
-  page: z.object({
-    size: z.enum(['A4', 'Letter', 'Unknown']),
-    orientation: z.enum(['portrait', 'landscape']),
-    unit: z.enum(['pt']),
-    margin: z.object({
-      top: z.number().nullable(),
-      right: z.number().nullable(),
-      bottom: z.number().nullable(),
-      left: z.number().nullable(),
-    }),
-  }),
-  grid: z.object({
-    type: z.enum(['single-column', 'two-column', 'mixed']),
-    gap: z.number().nullable(),
-    columns: z.array(z.object({
-      id: z.enum(['left', 'right', 'main']),
-      width: z.number().min(0).max(1).nullable(),
-      flow: z.enum(['vertical']),
-    })),
-  }),
-  typography: z.object({
-    fontFamily: z.object({
-      primary: z.string(),
-      secondary: z.string(),
-    }),
-    scale: z.object({
-      name: z.object({
-        size: z.number(),
-        weight: z.number(),
-        lineHeight: z.number(),
-        letterSpacing: z.number(),
-        transform: z.enum(['uppercase', 'lowercase', 'capitalize', 'none']).optional(),
-      }),
-      sectionTitle: z.object({
-        size: z.number(),
-        weight: z.number(),
-        lineHeight: z.number(),
-        letterSpacing: z.number(),
-        transform: z.enum(['uppercase', 'lowercase', 'capitalize', 'none']),
-      }),
-      body: z.object({
-        size: z.number(),
-        weight: z.number(),
-        lineHeight: z.number(),
-      }),
-      meta: z.object({
-        size: z.number(),
-        weight: z.number(),
-        lineHeight: z.number(),
-      }),
-    }),
-  }),
-  sections: z.array(SectionSchema),
-  lists: z.object({
-    style: z.enum(['disc', 'circle', 'square', 'none']),
-    indent: z.number(),
-    spacing: z.number(),
-    bulletSize: z.number(),
-  }),
-  decorations: z.object({
-    sectionDivider: z.object({
-      type: z.enum(['line', 'none']),
-      thickness: z.number(),
-      opacity: z.number().min(0).max(1),
-      spacing: z.object({
-        before: z.number(),
-        after: z.number(),
-      }),
-    }),
-  }),
-  footer: z.object({
-    enabled: z.boolean(),
-    fontScale: z.enum(['meta']),
-    alignment: z.enum(['left', 'center', 'right']),
-    spacingTop: z.number(),
-  }),
+  layout: LayoutSchema,
+  blocks: z.record(BlockSchema),
 });
 
 
@@ -123,35 +58,25 @@ const prompt = ai.definePrompt({
   name: 'analyzeResumeDesignPrompt',
   input: {schema: AnalyzeDesignInputSchema},
   output: {schema: AnalyzeDesignOutputSchema},
-  prompt: `You are a document layout analysis engine specialized in professional resumes.
-Your task is to extract ONLY visual and structural design information.
-DO NOT extract or rewrite resume content.
-DO NOT infer skills, job titles, or experience.
-DO NOT improve or modify text.
+  prompt: `You are a resume design analyzer.
 
-You must describe how the resume looks, not what it says.
+Analyze the provided resume image and return a structured designJSON.
 
-Analyze the uploaded resume image or PDF page visually.
-{{{media url=documentDataUri}}}
+IMPORTANT RULES:
+- DO NOT describe columns.
+- DO NOT use absolute positioning.
+- DO NOT hard-lock blocks to left/right columns.
+- USE grid-based layout with named areas.
+- Capture visual intent exactly as displayed.
 
-Extract the resume’s visual design and layout structure with high precision.
+Identify:
+1. Grid type (single, two-column, asymmetric)
+2. Grid areas with visual names (photo, experience, skills, projects)
+3. Block types (text, image, list, progress-bar)
+4. Visual constraints (spacing, size, alignment)
+5. Page-safe layout suitable for PDF rendering
 
-Focus on:
-- Page size and margins
-- Column structure and alignment
-- Section placement and hierarchy
-- Typography hierarchy (font sizes, weights, styles)
-- Spacing and line height
-- Bullet styles and separators
-- Header and footer layout
-- Visual dividers (lines, boxes, shading)
-
-DO NOT extract resume text content.
-DO NOT summarize sections.
-DO NOT guess missing information.
-If a value cannot be determined confidently, use a reasonable default.
-
-Return the result strictly in the JSON schema defined in the output.
+Return ONLY valid JSON.
 `,
 });
 
@@ -166,8 +91,8 @@ const analyzeDesignFlow = ai.defineFlow(
     if (!output) {
       throw new Error('Failed to analyze resume design.');
     }
-     if (!Array.isArray(output.sections)) {
-      throw new Error("Invalid design schema returned by AI: sections is not an array.");
+     if (!output.layout || !output.blocks) {
+      throw new Error("Invalid design schema returned by AI.");
     }
     return output;
   }
