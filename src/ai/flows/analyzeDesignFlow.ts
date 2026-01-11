@@ -38,11 +38,14 @@ const BlockSchema = z.object({
   spacingBefore: z.number().optional(),
   spacingAfter: z.number().optional(),
   confidence: z.number().optional(), // ADD-ONLY
+  maxWidth: z.number().optional(), // ADD-ONLY
+  maxHeight: z.number().optional(), // ADD-ONLY
 });
 
 const AnalyzeDesignOutputSchema = z.object({
   layout: LayoutSchema,
   blocks: z.record(BlockSchema),
+  pageQualityScore: z.number().optional(), // ADD-ONLY
 });
 
 export type AnalyzeDesignOutput = z.infer<typeof AnalyzeDesignOutputSchema>;
@@ -84,7 +87,7 @@ Return ONLY valid JSON.
 `,
 });
 
-/* ---------------- HELPERS (NEW) ---------------- */
+/* ---------------- HELPERS ---------------- */
 
 function inferConfidence(block: any): number {
   let score = 0.4;
@@ -125,9 +128,60 @@ const AREA_ALIASES: Record<string, string> = {
 function normalizeAreas(layout: any) {
   if (layout && Array.isArray(layout.areas)) {
     layout.areas = layout.areas.map((row: string[]) =>
-      row.map((area) => AREA_ALIASES[area.toLowerCase()] ?? area)
+      row.map((area) => (AREA_ALIASES[area.toLowerCase()] ?? area).toLowerCase())
     );
   }
+}
+
+// AUTO-REPAIR
+function repairMissingAreas(layout: any, blocks: any) {
+  if (!layout || !Array.isArray(layout.areas)) return;
+  const usedAreas = new Set(layout.areas.flat());
+  for (const key of Object.keys(blocks)) {
+    if (!usedAreas.has(key)) {
+      layout.areas.push([key]); // Append missing blocks safely
+    }
+  }
+}
+
+// IMAGE BLEED PREVENTION
+function preventImageBleed(block: any) {
+  if (block.type !== 'image') return;
+  block.maxWidth ??= 120;
+  block.maxHeight ??= 120;
+
+  if (block.width && block.width > block.maxWidth) {
+    block.width = block.maxWidth;
+  }
+  if (block.height && block.height > block.maxHeight) {
+    block.height = block.maxHeight;
+  }
+  block.objectFit ??= 'cover';
+}
+
+// PAGE QUALITY SCORE
+function calculatePageQuality(output: AnalyzeDesignOutput): number {
+  let score = 1;
+  // Grid completeness
+  const areaSet = new Set(output.layout.areas.flat());
+  if (areaSet.has('unknown')) score -= 0.15;
+  if (Object.keys(output.blocks).length > areaSet.size) score -= 0.1;
+  
+  // Image safety
+  for (const block of Object.values(output.blocks)) {
+    if (block.type === 'image') {
+      if ((block.width ?? 0) > 140) score -= 0.1;
+      if ((block.height ?? 0) > 140) score -= 0.1;
+    }
+  }
+  // Spacing consistency
+  const spacings = Object.values(output.blocks).map(b => b.spacingAfter ?? 0);
+  if (spacings.length > 1) {
+    const variance = Math.max(...spacings) - Math.min(...spacings);
+    if (variance > 16) score -= 0.1;
+  }
+
+  return Math.max(0.6, Math.min(score, 1));
 }
 
 
@@ -145,19 +199,30 @@ const analyzeDesignFlow = ai.defineFlow(
     if (!output) {
       throw new Error('Failed to analyze resume design.');
     }
-    if (!output.layout || !output.blocks) {
-      throw new Error('Invalid design schema returned by AI.');
+    if (!output.blocks) {
+      output.blocks = {};
     }
 
-    // 1. HARDEN LAYOUT (unchanged)
+    // 1. TEMPLATE AUTO-REPAIR
+    if (!output.layout?.areas?.length) {
+      output.layout = {
+        type: 'grid',
+        variant: 'single-column',
+        columns: [1],
+        areas: Object.keys(output.blocks).map(k => [k]),
+      };
+    }
+    repairMissingAreas(output.layout, output.blocks);
+
+    // 2. HARDEN LAYOUT
     if (output.layout.type !== 'grid') {
       output.layout.type = 'grid';
     }
 
-    // 2. NORMALIZE GRID AREAS (NEW)
+    // 3. NORMALIZE GRID AREAS
     normalizeAreas(output.layout);
 
-    // 3. DETECT PHOTO (IMPROVED)
+    // 4. DETECT & NORMALIZE PHOTO
     let photoBlockKey: string | null = null;
     for (const [key, block] of Object.entries(output.blocks)) {
       if (
@@ -170,12 +235,10 @@ const analyzeDesignFlow = ai.defineFlow(
       }
     }
     
-    // Fallback detection
     if (!photoBlockKey) {
       photoBlockKey = detectPhotoFallback(output.blocks);
     }
     
-    // Normalize photo block
     if (photoBlockKey) {
       const photo = output.blocks[photoBlockKey];
       photo.role ??= 'profile-photo';
@@ -186,12 +249,16 @@ const analyzeDesignFlow = ai.defineFlow(
       photo.objectFit ??= 'cover';
     }
 
-    // 4. SAFETY & CONFIDENCE (NEW)
+    // 5. SAFETY, CONFIDENCE & BLEED PREVENTION
     for (const block of Object.values(output.blocks)) {
       block.spacingBefore ??= 0;
       block.spacingAfter ??= 8;
       block.confidence ??= inferConfidence(block);
+      preventImageBleed(block);
     }
+
+    // 6. PAGE QUALITY SCORE
+    output.pageQualityScore = calculatePageQuality(output);
 
     return output;
   }
