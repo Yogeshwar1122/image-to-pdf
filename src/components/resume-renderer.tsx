@@ -36,20 +36,27 @@ const textTransformMap = {
 }
 
 const getFontFamily = (fontName: string) => {
-    switch (fontName) {
-        case 'Lora': return 'font-serif';
-        case 'Inter': return 'font-sans';
+    // This is a simplification. In a real app, you'd load fonts from Google Fonts etc.
+    switch (fontName?.toLowerCase()) {
+        case 'lora': return 'font-serif';
+        case 'inter': return 'font-sans';
         default: return 'font-sans';
     }
 }
 
+const getColumnSpan = (column: 'full' | 'left' | 'right' | 'main', gridType: string) => {
+    if (gridType === 'single-column' || column === 'full') {
+        return 'col-span-full';
+    }
+    if (column === 'left') return 'col-start-1';
+    if (column === 'right') return 'col-start-2';
+    if (column === 'main') return 'col-start-1';
+    return 'col-span-full';
+}
+
 export function ResumeRenderer({ content, design }: ResumeRendererProps) {
-    
-    // In a real app, you would have a more robust way to get contact info
-    const contactInfo = {
-        email: "your.email@email.com",
-        phone: "(555) 123-4567",
-        location: "Your City, State"
+    if (!content || !design) {
+        return <div className="bg-white shadow-lg p-8" style={{ width: '8.5in', height: '11in' }}>Loading...</div>;
     }
 
     const pageStyle = {
@@ -62,9 +69,11 @@ export function ResumeRenderer({ content, design }: ResumeRendererProps) {
         lineHeight: design.typography.scale.body.lineHeight,
     };
     
-    const columnsStyle = {
+    const gridStyle = {
         display: 'grid',
-        gridTemplateColumns: design.grid.columns.map(c => `${c.width! * 100}%`).join(' '),
+        gridTemplateColumns: design.grid.type === 'two-column' 
+            ? `${(design.grid.columns[0]?.width || 0.5) * 100}% ${(design.grid.columns[1]?.width || 0.5) * 100}%`
+            : '1fr',
         gap: `${design.grid.gap}pt`,
     };
 
@@ -74,8 +83,6 @@ export function ResumeRenderer({ content, design }: ResumeRendererProps) {
     }
     
     const sectionTitleStyle = (id: string) => {
-      const sectionDesign = design.sections[id];
-      if (!sectionDesign) return {};
       return {
           ...design.typography.scale.sectionTitle,
           letterSpacing: design.typography.scale.sectionTitle.letterSpacing ? `${design.typography.scale.sectionTitle.letterSpacing}pt` : undefined,
@@ -95,10 +102,14 @@ export function ResumeRenderer({ content, design }: ResumeRendererProps) {
 
     const renderHeader = () => {
         const headerDesign = design.sections.header;
+        // A placeholder for name, ideally this comes from the content model
+        const name = "Your Name"; 
+        const contactInfo = { email: "your.email@example.com", phone: "123-456-7890", location: "City, State" };
+
         return (
             <div 
                 style={{ marginBottom: `${headerDesign.spacingAfter}pt` }} 
-                className={textAlignMap[design.typography.scale.name.transform as keyof typeof textAlignMap] ?? 'text-center'}
+                className={textAlignMap.center} // Header is almost always centered
             >
                 <h1 
                     className={cn(
@@ -107,10 +118,9 @@ export function ResumeRenderer({ content, design }: ResumeRendererProps) {
                     )}
                     style={{ fontSize: `${headerStyle.size}pt`, lineHeight: headerStyle.lineHeight, letterSpacing: headerStyle.letterSpacing }}
                 >
-                    {"Your Name"} {/* Placeholder */}
+                    {name}
                 </h1>
-                {/* Contact info will be added here from content once schema supports it */}
-                <div className="flex justify-center gap-x-3 text-sm" style={{fontSize: `${design.typography.scale.meta.size}pt`, lineHeight: design.typography.scale.meta.lineHeight}}>
+                <div className="flex justify-center gap-x-3" style={{fontSize: `${design.typography.scale.meta.size}pt`, lineHeight: design.typography.scale.meta.lineHeight}}>
                     <span>{contactInfo.location}</span>
                     <span>&middot;</span>
                     <span>{contactInfo.email}</span>
@@ -121,8 +131,9 @@ export function ResumeRenderer({ content, design }: ResumeRendererProps) {
         )
     };
     
-    const renderSection = (id: string, contentItem: any) => {
+    const renderSection = (id: string) => {
         const sectionDesign = design.sections[id];
+        const contentItem = (content as any)[id];
         if (!sectionDesign || !contentItem) return null;
 
         const TitleComponent = () => (
@@ -133,7 +144,7 @@ export function ResumeRenderer({ content, design }: ResumeRendererProps) {
                 )}
                 style={sectionTitleStyle(id)}
              >
-                {id}
+                {id.toUpperCase()}
             </h2>
         );
         
@@ -142,12 +153,12 @@ export function ResumeRenderer({ content, design }: ResumeRendererProps) {
         );
 
         return (
-            <div style={{ marginBottom: `${sectionDesign.spacingAfter}pt`}}>
+            <div style={{ marginBottom: `${sectionDesign.spacingAfter}pt`, breakInside: 'avoid' }}>
                 <TitleComponent />
                 <DividerComponent />
                 <div style={sectionBodyStyle}>
                     {id === 'summary' && <p>{contentItem}</p>}
-                    {id === 'skills' && <p>{contentItem.join(', ')}</p>}
+                    {id === 'skills' && <p>{Array.isArray(contentItem) ? contentItem.join(', ') : contentItem}</p>}
                     {id === 'experience' && contentItem.map((exp: any, index: number) => (
                         <div key={index} style={{ marginBottom: '12pt'}}>
                             <div className="flex justify-between items-baseline">
@@ -158,8 +169,8 @@ export function ResumeRenderer({ content, design }: ResumeRendererProps) {
                                 <p className={fontWeightMap[500]}>{exp.company}</p>
                                 <p style={{fontSize: design.typography.scale.meta.size}}>{exp.location}</p>
                             </div>
-                            <ul style={{ paddingLeft: `${design.lists.indent}pt`, listStyleType: design.lists.style, marginTop: '4pt', spaceY: `${design.lists.spacing}pt` }}>
-                                {exp.responsibilities.map((r: string, i: number) => <li key={i}>{r}</li>)}
+                            <ul style={{ paddingLeft: `${design.lists.indent}pt`, listStyleType: design.lists.style, marginTop: '4pt', listStylePosition: 'outside' }}>
+                                {exp.responsibilities.map((r: string, i: number) => <li key={i} style={{paddingLeft: `${design.lists.spacing}pt`, marginBottom: '2pt'}}>{r}</li>)}
                             </ul>
                         </div>
                     ))}
@@ -169,7 +180,7 @@ export function ResumeRenderer({ content, design }: ResumeRendererProps) {
                                 <p className={fontWeightMap[600]}>{edu.degree}</p>
                                 <p style={{fontSize: design.typography.scale.meta.size}}>{edu.graduationDate}</p>
                             </div>
-                            <p>{edu.school}</p>
+                            <p>{edu.school}, {edu.location}</p>
                          </div>
                     ))}
                 </div>
@@ -177,25 +188,25 @@ export function ResumeRenderer({ content, design }: ResumeRendererProps) {
         )
     }
 
-    const sectionOrder = Object.keys(design.sections);
-    const columns: { [key: string]: string[] } = { '0': [], '1': [] };
+    const sectionOrder = ['summary', 'experience', 'education', 'skills', 'projects'];
+    const columns: { '0': string[], '1': string[] } = { '0': [], '1': [] };
     
-    // Simplified column logic, assuming "left" is col 0, "right" is col 1
     sectionOrder.forEach(id => {
       const sectionDesign = design.sections[id];
       if (!sectionDesign) return;
       
-      if (id === 'header') return; // Header is special cased
-
-      const colIndex = sectionDesign.column === 'left' ? 0 : 1;
-      columns[colIndex].push(id);
+      const colId = sectionDesign.column === 'left' ? '0' : '1';
+      columns[colId].push(id);
     });
     
     if (design.grid.type === 'single-column') {
-        columns['0'] = sectionOrder.filter(id => id !== 'header');
+        const singleColSections: string[] = [];
+        sectionOrder.forEach(id => {
+             if (design.sections[id]) singleColSections.push(id)
+        });
+        columns['0'] = singleColSections;
         columns['1'] = [];
     }
-
 
     return (
         <div 
@@ -204,13 +215,15 @@ export function ResumeRenderer({ content, design }: ResumeRendererProps) {
         >
             {renderHeader()}
 
-            <div style={columnsStyle}>
-                <div> {/* Column 1 */}
-                    {columns[0].map(id => renderSection(id, (content as any)[id]))}
+            <div style={gridStyle}>
+                <div> {/* Column 1 (Left or Main) */}
+                    {columns[0].map(id => renderSection(id))}
                 </div>
-                <div> {/* Column 2 */}
-                    {columns[1].map(id => renderSection(id, (content as any)[id]))}
-                </div>
+                {design.grid.type === 'two-column' && (
+                    <div> {/* Column 2 (Right) */}
+                        {columns[1].map(id => renderSection(id))}
+                    </div>
+                )}
             </div>
         </div>
     );

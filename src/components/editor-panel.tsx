@@ -6,6 +6,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { ATSScorePanel } from './ats-score-panel';
+import { Button } from './ui/button';
+import { Download } from 'lucide-react';
+import { convertToPdf } from '@/ai/flows/convertToPdf';
+import { useToast } from '@/hooks/use-toast';
+import { useState } from 'react';
 
 interface EditorPanelProps {
     resume: AnalyzeResumeOutput;
@@ -13,6 +18,8 @@ interface EditorPanelProps {
 }
 
 export function EditorPanel({ resume, onResumeChange }: EditorPanelProps) {
+    const { toast } = useToast();
+    const [isDownloading, setIsDownloading] = useState(false);
 
     const handleAnalysisChange = (path: string, value: any) => {
         const keys = path.split('.');
@@ -39,8 +46,52 @@ export function EditorPanel({ resume, onResumeChange }: EditorPanelProps) {
         onResumeChange(newResume);
     };
 
+    const handleDownloadPdf = async () => {
+        setIsDownloading(true);
+        toast({ title: "Generating PDF...", description: "Your resume is being converted to a PDF. This may take a moment." });
+        try {
+            const previewElement = document.getElementById('resume-preview');
+            if (!previewElement) {
+                throw new Error("Preview panel not found");
+            }
+            
+            // Temporarily set print styles
+            const html2canvas = (await import('html2canvas')).default;
+            const canvas = await html2canvas(previewElement as HTMLElement, {
+                scale: 2, // Higher scale for better quality
+            });
+
+            const imageDataUri = canvas.toDataURL('image/png');
+
+            const { pdfDataUri } = await convertToPdf({ images: [{ dataUri: imageDataUri, filename: 'resume.png' }] });
+            
+            const link = document.createElement('a');
+            link.href = pdfDataUri;
+            link.download = 'resume.pdf';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            
+            toast({ title: "Success!", description: "Your PDF has been downloaded." });
+
+        } catch (error) {
+            console.error("PDF Generation failed:", error);
+            toast({ variant: "destructive", title: "PDF Generation Failed", description: "Could not generate PDF. Please try again." });
+        } finally {
+            setIsDownloading(false);
+        }
+    };
+
     return (
-        <div className="p-4 overflow-y-auto bg-gray-50 border-r">
+        <div className="p-4 overflow-y-auto bg-gray-50 border-r h-screen">
+             <div className="flex justify-between items-center mb-6">
+                <h2 className="text-2xl font-bold">Edit & Refine</h2>
+                <Button onClick={handleDownloadPdf} disabled={isDownloading}>
+                    <Download className="mr-2 h-4 w-4" />
+                    {isDownloading ? 'Downloading...' : 'Download PDF'}
+                </Button>
+            </div>
+            
             <Card className="w-full mb-6">
                 <CardHeader>
                     <CardTitle>ATS Analysis</CardTitle>
@@ -87,14 +138,14 @@ export function EditorPanel({ resume, onResumeChange }: EditorPanelProps) {
                                     <div className="space-y-2">
                                         <Label>Dates</Label>
                                         <div className="flex gap-2">
-                                            <Input value={exp.startDate} onChange={e => handleAnalysisChange(`experience[${index}].startDate`, e.target.value)} />
-                                            <Input value={exp.endDate} onChange={e => handleAnalysisChange(`experience[${index}].endDate`, e.target.value)} />
+                                            <Input placeholder="Start Date" value={exp.startDate} onChange={e => handleAnalysisChange(`experience[${index}].startDate`, e.target.value)} />
+                                            <Input placeholder="End Date" value={exp.endDate} onChange={e => handleAnalysisChange(`experience[${index}].endDate`, e.target.value)} />
                                         </div>
                                     </div>
                                 </div>
                                 <div className="space-y-2">
                                     <Label>Responsibilities</Label>
-                                    <Textarea value={exp.responsibilities.join('\n')} onChange={e => handleAnalysisChange(`experience[${index}].responsibilities`, e.target.value.split('\n'))} className="min-h-[100px]" />
+                                    <Textarea value={exp.responsibilities.join('\n')} onChange={e => handleAnalysisChange(`experience[${index}].responsibilities`, e.target.value.split('\n'))} className="min-h-[100px]" placeholder="One responsibility per line..."/>
                                 </div>
                             </div>
                         ))}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, type DragEvent } from 'react';
+import { useState, useRef, type DragEvent, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
@@ -9,7 +9,6 @@ import { useToast } from '@/hooks/use-toast';
 import {
   UploadCloud,
   X,
-  GripVertical,
   CheckCircle,
   AlertCircle,
   Loader2
@@ -31,11 +30,9 @@ type Step = 'upload' | 'edit' | 'results';
 const ACCEPTED_FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'];
 
 export default function Home() {
-  const [files, setFiles] = useState<ImageFile[]>([]);
+  const [file, setFile] = useState<ImageFile | null>(null);
   const [status, setStatus] = useState<Status>('idle');
   const [progress, setProgress] = useState(0);
-  const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
-  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [extractedText, setExtractedText] = useState<string>('');
   const [analysisResult, setAnalysisResult] = useState<AnalyzeResumeOutput | null>(null);
@@ -48,40 +45,31 @@ export default function Home() {
 
   useEffect(() => {
     return () => {
-      files.forEach((file) => URL.revokeObjectURL(file.preview));
+      if (file) {
+        URL.revokeObjectURL(file.preview);
+      }
     };
-  }, [files]);
+  }, [file]);
 
   const handleFileSelect = (selectedFiles: FileList | null) => {
-    if (!selectedFiles) return;
+    if (!selectedFiles || selectedFiles.length === 0) return;
+    
+    const selectedFile = selectedFiles[0];
 
-    const newFiles = Array.from(selectedFiles).filter(file => {
-      if (ACCEPTED_FILE_TYPES.includes(file.type)) {
-        if (files.length + 1 > 1) {
-          toast({
-            variant: "destructive",
-            title: "One file at a time",
-            description: "Please upload a single resume document for analysis.",
-          });
-          return false;
-        }
-        return true;
-      }
+    if (!ACCEPTED_FILE_TYPES.includes(selectedFile.type)) {
       toast({
         variant: "destructive",
         title: "Invalid file type",
-        description: `File "${file.name}" is not a supported image or PDF type.`,
+        description: `File "${selectedFile.name}" is not a supported image or PDF type.`,
       });
-      return false;
+      return;
+    }
+
+    const fileObject = Object.assign(selectedFile, {
+        preview: selectedFile.type.startsWith('image/') ? URL.createObjectURL(selectedFile) : '/pdf-icon.svg',
     });
 
-    const fileObjects = newFiles.map((file) =>
-      Object.assign(file, {
-        preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : '/pdf-icon.svg',
-      })
-    );
-
-    setFiles((prevFiles) => [...prevFiles, ...fileObjects]);
+    setFile(fileObject);
   };
 
   const handleDragEvents = (e: DragEvent<HTMLDivElement>) => {
@@ -103,15 +91,11 @@ export default function Home() {
     }
   };
 
-  const removeFile = (index: number) => {
-    setFiles((prevFiles) => {
-      const newFiles = [...prevFiles];
-      const removedFile = newFiles.splice(index, 1);
-      if (removedFile[0].preview.startsWith('blob:')) {
-        URL.revokeObjectURL(removedFile[0].preview);
-      }
-      return newFiles;
-    });
+  const removeFile = () => {
+    if (file && file.preview.startsWith('blob:')) {
+      URL.revokeObjectURL(file.preview);
+    }
+    setFile(null);
   };
   
   const fileToDataUri = (file: File): Promise<string> => {
@@ -126,7 +110,7 @@ export default function Home() {
   };
 
   const handleProcess = async () => {
-    if (files.length === 0) return;
+    if (!file) return;
     setStatus('processing');
     setProgress(0);
 
@@ -141,7 +125,6 @@ export default function Home() {
     }, 500);
     
     try {
-      const file = files[0];
       const dataUri = await fileToDataUri(file);
       
       const { extractedText: ocrText } = await extractText({ documentDataUri: dataUri });
@@ -165,11 +148,11 @@ export default function Home() {
   };
   
   const handleAnalyze = async () => {
-    if (!extractedText || !files[0]) return;
+    if (!extractedText || !file) return;
     setAnalysisStatus('processing');
+    setCurrentStep('results'); // Move to results step to show loading state
     
     try {
-        const file = files[0];
         const dataUri = await fileToDataUri(file);
 
         // Run content and design analysis in parallel
@@ -181,7 +164,6 @@ export default function Home() {
         setAnalysisResult(contentResult);
         setDesignAnalysis(designResult);
         setAnalysisStatus('success');
-        setCurrentStep('results');
     } catch(error) {
         console.error(error);
         setAnalysisStatus('error');
@@ -195,7 +177,7 @@ export default function Home() {
 
 
   const reset = () => {
-    setFiles([]);
+    removeFile();
     setStatus('idle');
     setAnalysisStatus('idle');
     setProgress(0);
@@ -205,41 +187,6 @@ export default function Home() {
     setCurrentStep('upload');
   };
   
-  const onDragStart = (e: DragEvent<HTMLDivElement>, index: number) => {
-    setDraggedIndex(index);
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/html', e.currentTarget.toString());
-  };
-
-  const onDragOver = (e: DragEvent<HTMLDivElement>, index: number) => {
-    e.preventDefault();
-    if (draggedIndex === null) return;
-    if (draggedIndex !== index) {
-      setDragOverIndex(index);
-    }
-  };
-  
-  const onDrop = (e: DragEvent<HTMLDivElement>, dropIndex: number) => {
-    e.preventDefault();
-    if (draggedIndex === null) return;
-    
-    const reorderedFiles = [...files];
-    const draggedFile = reorderedFiles.splice(draggedIndex, 1)[0];
-    reorderedFiles.splice(dropIndex, 0, draggedFile);
-    
-    setFiles(reorderedFiles);
-    setDraggedIndex(null);
-    setDragOverIndex(null);
-  };
-
-  const onDragLeave = () => {
-    setDragOverIndex(null);
-  };
-
-  const onDragEnd = () => {
-    setDraggedIndex(null);
-    setDragOverIndex(null);
-  };
   
   const StepIndicator = ({ step, currentStep, title }: { step: Step, currentStep: Step, title: string }) => {
     const steps: Step[] = ['upload', 'edit', 'results'];
@@ -267,8 +214,8 @@ export default function Home() {
   };
 
   const renderUploadStep = () => (
-     <div className="w-full max-w-6xl space-y-8">
-            {files.length === 0 ? (
+     <div className="w-full max-w-2xl space-y-8">
+            {!file ? (
               <div
                 className={cn(
                   'relative w-full rounded-lg border-2 border-dashed border-muted-foreground/50 p-12 text-center hover:border-primary transition-colors cursor-pointer',
@@ -294,20 +241,9 @@ export default function Home() {
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" onDragLeave={onDragLeave}>
-                  {files.map((file, index) => (
+                <div className="flex justify-center">
                     <div
-                      key={file.name + index}
-                      draggable
-                      onDragStart={(e) => onDragStart(e, index)}
-                      onDragEnd={onDragEnd}
-                      onDragOver={(e) => onDragOver(e, index)}
-                      onDrop={(e) => onDrop(e, index)}
-                      className={cn(
-                        'group relative aspect-square rounded-lg border overflow-hidden transition-all duration-300',
-                        draggedIndex === index && 'opacity-50 scale-95',
-                        dragOverIndex === index && 'ring-2 ring-primary ring-offset-2'
-                      )}
+                      className='group relative aspect-square rounded-lg border overflow-hidden transition-all duration-300 w-64 h-64'
                     >
                       <Image
                         src={file.preview}
@@ -318,14 +254,11 @@ export default function Home() {
                            file.type === 'application/pdf' && "object-contain p-4"
                         )}
                       />
-                       <div className="absolute inset-0 bg-black/20 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                         <GripVertical className="h-8 w-8 text-white cursor-move" />
-                      </div>
                       <Button
                         variant="destructive"
                         size="icon"
                         className="absolute top-2 right-2 h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity"
-                        onClick={() => removeFile(index)}
+                        onClick={() => removeFile()}
                       >
                         <X className="h-4 w-4" />
                       </Button>
@@ -333,17 +266,9 @@ export default function Home() {
                         {file.name}
                       </div>
                     </div>
-                  ))}
-                   {files.length < 1 && <button
-                    onClick={() => fileInputRef.current?.click()}
-                    className="flex flex-col items-center justify-center aspect-square rounded-lg border-2 border-dashed border-muted-foreground/50 hover:border-primary transition-colors"
-                  >
-                    <UploadCloud className="h-8 w-8 text-muted-foreground" />
-                    <span className="mt-2 text-sm">Add more</span>
-                  </button>}
                 </div>
                 <div className="flex justify-center pt-4">
-                  <Button size="lg" onClick={handleProcess} disabled={status === 'processing' || files.length === 0}>
+                  <Button size="lg" onClick={handleProcess} disabled={status === 'processing' || !file}>
                     {status === 'processing' ? 'Extracting Text...' : `Extract Text`}
                   </Button>
                 </div>
@@ -355,7 +280,7 @@ export default function Home() {
   const renderEditStep = () => (
     <Card className="w-full max-w-4xl">
       <CardHeader>
-        <CardTitle>Step 2: Review & Edit Resume Text</CardTitle>
+        <CardTitle>Review & Edit Resume Text</CardTitle>
         <CardDescription>
           Below is the text extracted from your resume. Review and edit it as needed before we parse it into sections.
         </CardDescription>
@@ -368,7 +293,7 @@ export default function Home() {
           placeholder="Extracted resume text will appear here..."
         />
         <div className="flex justify-end gap-2 pt-4">
-            <Button variant="outline" onClick={() => setCurrentStep('upload')}>Back</Button>
+            <Button variant="outline" onClick={() => { setCurrentStep('upload'); setStatus('idle'); setProgress(0); }}>Back</Button>
             <Button onClick={handleAnalyze} disabled={analysisStatus === 'processing'}>
                 {analysisStatus === 'processing' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Analyze Resume
@@ -379,7 +304,7 @@ export default function Home() {
   );
 
   const renderResultsStep = () => {
-    if (!analysisResult || !designAnalysis) {
+    if (analysisStatus === 'processing' || !analysisResult || !designAnalysis) {
         return (
             <Card className="w-full max-w-2xl text-center">
               <CardHeader>
@@ -392,6 +317,25 @@ export default function Home() {
             </Card>
         )
     }
+     if (analysisStatus === 'error') {
+         return (
+          <Card className="w-full max-w-2xl text-center">
+            <CardHeader>
+              <CardTitle className="flex items-center justify-center gap-2">
+                <AlertCircle className="h-6 w-6 text-destructive" />
+                Analysis Failed
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col items-center gap-4">
+              <p>Something went wrong during analysis. Please try again.</p>
+              <Button onClick={reset}>
+                Try Again
+              </Button>
+            </CardContent>
+          </Card>
+        );
+      }
+
 
     return (
         <div className="grid grid-cols-1 md:grid-cols-2 h-full w-full max-w-full">
@@ -403,21 +347,20 @@ export default function Home() {
 
 
   const renderContent = () => {
-    if (status === 'processing' || analysisStatus === 'processing') {
+    if (status === 'processing') {
       return (
         <Card className="w-full max-w-2xl text-center">
           <CardHeader>
-            <CardTitle>{analysisStatus === 'processing' ? 'Analyzing...' : 'Extracting Text...'}</CardTitle>
+            <CardTitle>Extracting Text...</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col items-center gap-4">
             <p>Your resume is being processed. This may take a moment.</p>
-            {status === 'processing' && <Progress value={progress} className="w-full" />}
-            {analysisStatus === 'processing' && <Loader2 className="h-8 w-8 animate-spin text-primary" />}
+            <Progress value={progress} className="w-full" />
           </CardContent>
         </Card>
       );
     }
-     if (status === 'error' || analysisStatus === 'error') {
+     if (status === 'error') {
          return (
           <Card className="w-full max-w-2xl text-center">
             <CardHeader>
@@ -427,7 +370,7 @@ export default function Home() {
               </CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col items-center gap-4">
-              <p>Something went wrong. Please try again.</p>
+              <p>Something went wrong during text extraction. Please try again.</p>
               <Button onClick={reset}>
                 Try Again
               </Button>
@@ -486,5 +429,3 @@ export default function Home() {
     </MainWrapper>
   );
 }
-
-    

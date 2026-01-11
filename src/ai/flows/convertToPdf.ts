@@ -3,6 +3,8 @@
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 import { jsPDF } from 'jspdf';
+import {type NextRequest} from 'next/server';
+
 
 const ConvertToPdfInputSchema = z.object({
   images: z.array(z.object({
@@ -45,33 +47,30 @@ const convertToPdfFlow = ai.defineFlow(
         const pdfWidth = doc.internal.pageSize.getWidth();
         const pdfHeight = doc.internal.pageSize.getHeight();
 
-        // jsPDF requires width/height for images. We can get it from the data URI, but it's simpler to just render it.
-        // For server-side rendering, we don't have a DOM Image object.
-        // We'll approximate or assume a size, but for best results, the client should provide it.
-        // For this app, we'll fit the image to the page.
+        const imgProps = doc.getImageProperties(image.dataUri);
         
-        // This is a simplified way to get image properties without a full image parsing library
+        let imgWidth = imgProps.width;
+        let imgHeight = imgProps.height;
+
+        const widthRatio = pdfWidth / imgWidth;
+        const heightRatio = pdfHeight / imgHeight;
+        const ratio = Math.min(widthRatio, heightRatio);
+
+        imgWidth = imgWidth * ratio;
+        imgHeight = imgHeight * ratio;
+
+        const x = (pdfWidth - imgWidth) / 2;
+        const y = (pdfHeight - imgHeight) / 2;
+        
         const imageMime = image.dataUri.substring(
           image.dataUri.indexOf(':') + 1,
           image.dataUri.indexOf(';')
         );
-        
-        // Let jsPDF determine dimensions by fitting to page
-        const imgProps = doc.getImageProperties(image.dataUri);
-        const widthRatio = pdfWidth / imgProps.width;
-        const heightRatio = pdfHeight / imgProps.height;
-        const ratio = Math.min(widthRatio, heightRatio);
-
-        const imgWidth = imgProps.width * ratio;
-        const imgHeight = imgProps.height * ratio;
-
-        const x = (pdfWidth - imgWidth) / 2;
-        const y = (pdfHeight - imgHeight) / 2;
 
         doc.addImage(image.dataUri, imageMime.split('/')[1].toUpperCase(), x, y, imgWidth, imgHeight);
     });
     
-    const pdfBase64 = doc.output('datauristring', { filename: 'converted.pdf' });
+    const pdfBase64 = doc.output('datauristring');
     
     return {
       pdfDataUri: pdfBase64,

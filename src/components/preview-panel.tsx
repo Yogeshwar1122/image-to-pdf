@@ -11,8 +11,10 @@ interface PreviewPanelProps {
 
 export function PreviewPanel({ content, design }: PreviewPanelProps) {
     return (
-        <div className="bg-gray-100 p-6 overflow-y-auto">
-             <ResumeRenderer content={content} design={design} />
+        <div className="bg-gray-100 p-6 overflow-y-auto h-screen">
+             <div id="resume-preview">
+                <ResumeRenderer content={content} design={design} />
+             </div>
         </div>
     );
 }
